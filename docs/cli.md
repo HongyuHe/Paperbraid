@@ -1,30 +1,30 @@
 # CLI reference
 
-Use the `braid` command-line interface (CLI) to open a paper, collect a submitted question, or export a discussion from your terminal. The examples use `braid` after `npm link`. If you are in the project directory, `./braid` works directly.
+Use the `braid` CLI to open papers, poll questions, manage groups, or export notes from your terminal. Examples below assume you ran `npm link`; otherwise just use `./braid` from the project directory.
 
-When an example says `PAPER_ID` or `GROUP_ID`, replace it with the ID printed by `braid list`. A question also has a request ID because a paper can have several unanswered questions at once. The `poll` command returns the request ID to use with `reply`. Most commands print JSON to standard output. Use `braid COMMAND --help` for the options available on a particular command.
+Replace `PAPER_ID` or `GROUP_ID` with the IDs from `braid list`. Because a paper can have multiple open questions at once, `poll` also returns a `REQUEST_ID` to pass to `reply`. Most commands output JSON. Run `braid COMMAND --help` for full flags.
 
 ## Start and stop
 
-| Command | Effect |
+| Command | What it does |
 | --- | --- |
-| `braid` or `braid open` | Open the library in the browser and start a background server if needed. |
-| `braid open "/path/to/article.pdf" --no-browser` | Open/register a PDF and print its paper ID and reader URL. A PDF path alone is also accepted. |
-| `braid serve --port 4317` | Run in the foreground on the local loopback interface. Port 0 chooses a free port. |
-| `braid serve --dev` | Serve the development UI with Vite hot reload. |
-| `braid stop` | Stop the server registered for the active library. |
-| `braid list` | List registered papers and groups. |
+| `braid` or `braid open` | Opens the library in your browser, starting the background server if needed. |
+| `braid open "/path/to/article.pdf" --no-browser` | Registers a PDF and prints its paper ID and URL (passing just a PDF path also works). |
+| `braid serve --port 4317` | Runs the server in the foreground on loopback (`--port 0` picks a free port). |
+| `braid serve --dev` | Runs the dev UI with Vite hot reload. |
+| `braid stop` | Stops the background server for the active library. |
+| `braid list` | Lists registered papers and groups. |
 
-`open --port PORT` sets the port when starting a new server. If that library already has a running server, `open` uses its existing address. The production server serves the files from `npm run build`.
+`open --port PORT` sets the port when launching a new server; if the library already has a server running, `open` reuses it. Production mode serves the build from `npm run build`.
 
 ## Annotations and agents
 
-| Command | Effect |
+| Command | What it does |
 | --- | --- |
-| `braid install-skill --target both` | Install the skill for `both`, `codex`, or `claude`. The default is `both`. |
-| `braid poll --paper PAPER_ID --once` | Return the oldest submitted manual request for that paper or an idle result. |
-| `braid poll --paper PAPER_ID --timeout 50` | Wait up to 50 seconds. Omitting the paper searches all papers. The default timeout of 0 waits indefinitely. |
-| `braid reply --paper PAPER_ID --request REQUEST_ID --file answer.md` | Attach a Markdown answer to that pending request. Use `--text "Answer"` for a short reply. |
+| `braid install-skill --target both` | Installs the agent skill for `both` (default), `codex`, or `claude`. |
+| `braid poll --paper PAPER_ID --once` | Returns the oldest queued manual request for that paper, or an idle result. |
+| `braid poll --paper PAPER_ID --timeout 50` | Waits up to 50 seconds (omit `--paper` to watch all papers; `--timeout 0` waits indefinitely). |
+| `braid reply --paper PAPER_ID --request REQUEST_ID --file answer.md` | Posts a Markdown answer to a pending request (or use `--text "Answer"` for quick replies). |
 
 ## Exports and context
 
@@ -39,9 +39,9 @@ braid codex --paper PAPER_ID
 braid codex --group GROUP_ID --session CODEX_SESSION_ID
 ~~~
 
-`export` prints Markdown in the terminal unless you specify `--out`. When the example writes `output/notes.md`, it puts any cropped figures in `output/notes.assets/`, so keep that folder with the Markdown file. Browser and terminal exports without an output path embed the images.
+Without `--out`, `export` prints Markdown with embedded images straight to stdout. Writing to a file like `output/notes.md` saves cropped figures into `output/notes.assets/`, so keep that folder with the Markdown file.
 
-Use `context` when you want an agent to read the papers as well as their discussions. Give each bundle a new directory so a later export does not overwrite its files. To start Codex with a prepared bundle, pass the directory to `braid codex --context`. [Agent guide](agent-setup.md)
+Use `context` to bundle papers and discussions for an agent—give each bundle a fresh folder so you don't overwrite an older one. Pass that folder to `braid codex --context` to open Codex with it. [Agent guide](agent-setup.md)
 
 ## Groups
 
@@ -54,7 +54,7 @@ braid group remove GROUP_ID PAPER_ID
 braid group delete GROUP_ID
 ~~~
 
-Paper arguments for group membership also accept a PDF path. A paper can belong to multiple groups.
+Group commands also accept a PDF path instead of `PAPER_ID`, and any paper can belong to multiple groups.
 
 ## Zotero
 
@@ -66,27 +66,27 @@ braid zotero attachments ITEM_KEY --library users/0
 braid zotero import ATTACHMENT_KEY --library users/0
 ~~~
 
-The `--source` choices are `auto` (default), `local`, and `api`. Select the **attachment** key for the final import. The personal library is `users/0`. Discover group library identifiers with `zotero libraries`.
+`--source` accepts `auto` (default), `local`, or `api`. Pass the **attachment** key to `import`. Your personal library is `users/0`; find group library IDs with `zotero libraries`.
 
 ## GitHub sync
 
-| Command | Effect |
+| Command | What it does |
 | --- | --- |
-| `braid sync configure OWNER/REPO --branch BRANCH` | Save the data repository configuration. Omit the branch to use its default. |
-| `braid sync status` | Show configuration and the last sync state. |
-| `braid sync preview` | Compare files and return a plan ID, changes, and conflicts. |
-| `braid sync apply PLAN_ID` | Apply a download-only plan. |
-| `braid sync apply PLAN_ID --resolutions choices.json --confirm-upload` | Resolve the listed conflicts and authorize publication of the reviewed uploads. The resolutions file is needed only for conflicts. |
+| `braid sync configure OWNER/REPO --branch BRANCH` | Saves the sync repo config (omit `--branch` for the repo default). |
+| `braid sync status` | Shows the current config and last sync state. |
+| `braid sync preview` | Diffs local and remote files and returns a plan ID, changes, and conflicts. |
+| `braid sync apply PLAN_ID` | Applies a download-only plan. |
+| `braid sync apply PLAN_ID --resolutions choices.json --confirm-upload` | Resolves conflicts (only needed when conflicts exist) and pushes approved uploads. |
 
 ## Environment
 
-| Variable | Meaning |
+| Variable | What it sets |
 | --- | --- |
-| `PAPERBRAID_HOME` | Library, imported files, request cache, and server state directory. Defaults to `~/.paperbraid`. |
-| `PAPERBRAID_CODEX_BIN`, `PAPERBRAID_CLAUDE_BIN` | Provider executable names or absolute paths. |
-| `PAPERBRAID_ZOTERO_DIR` | Zotero data directory containing `storage/` and usually `zotero.sqlite`. |
+| `PAPERBRAID_HOME` | Library, imports, request cache, and server state folder (default: `~/.paperbraid`). |
+| `PAPERBRAID_CODEX_BIN`, `PAPERBRAID_CLAUDE_BIN` | Executable name or full path for Codex or Claude Code. |
+| `PAPERBRAID_ZOTERO_DIR` | Zotero data folder containing `storage/` (and usually `zotero.sqlite`). |
 | `PAPERBRAID_ZOTERO_LINKED_DIR` | Base folder for relatively linked Zotero attachments. |
-| `PAPERBRAID_ZOTERO_URL` | Zotero local API server origin, by default `http://127.0.0.1:23119`. The client appends `/api/`. |
-| `CODEX_HOME` | Existing Codex configuration location used when installing the skill. Defaults to `~/.codex`. |
+| `PAPERBRAID_ZOTERO_URL` | Zotero local API origin (default: `http://127.0.0.1:23119`; `/api/` is appended automatically). |
+| `CODEX_HOME` | Codex config directory for skill installation (default: `~/.codex`). |
 
-The Claude Code skill installs in `~/.claude/skills/paperbraid/`. For library upgrades, the old `PAPERPIE_HOME` and `PAPERCHAT_HOME` names are also recognized.
+The Claude Code skill installs to `~/.claude/skills/paperbraid/`. Legacy `PAPERPIE_HOME` and `PAPERCHAT_HOME` variables are still recognized for upgrades.

@@ -195,6 +195,13 @@ async function libraryScreens(page) {
 async function readerScreens(page, url, paper, pages) {
   await page.setViewportSize({ width: 1536, height: 1040 });
   await page.goto(`${url}/?paper=${paper}&page=${pages.figure}`);
+  await page.getByRole("button", { name: "Use in Codex", exact: true }).click();
+  const contextDialog = page.getByRole("dialog", { name: "Add context to Codex" });
+  await contextDialog.getByLabel("Include").selectOption({ label: "This paper · NetNomos" });
+  await capture(contextDialog, "agent-context-dark");
+  await contextDialog.getByRole("button", { name: "Prepare context" }).click();
+  await contextDialog.getByRole("button", { name: "Copy context prompt" }).waitFor();
+  await contextDialog.getByRole("button", { name: "Close dialog" }).click();
   await page.locator(".annotation-summary").filter({ hasText: figureNote }).click();
   const sheet = page.locator(`[data-page="${pages.figure}"]`);
   await sheet.locator("canvas:not(.unrendered)").waitFor();
@@ -268,7 +275,7 @@ try {
   const output = path.join(root, "docs", "images");
   await mkdir(output, { recursive: true });
   for (const name of await readdir(images)) await copyFile(path.join(images, name), path.join(output, name));
-  console.log("Saved seven dark-theme NetNomos demos and one light-theme reader view.");
+  console.log("Saved eight dark-theme NetNomos demos and one light-theme reader view.");
 } finally {
   await browser?.close();
   await service?.close();

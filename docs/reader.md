@@ -2,21 +2,21 @@
 
 ## Mark a passage or a figure
 
-An annotation connects something you want to remember or ask about to a particular part of the paper. Select text for a sentence you can copy. For an equation, figure, or scanned page, drawing a box gives the agent the same image you saw.
+Select text when you want a quotable sentence, or draw a box around a figure, equation, or scanned page so the agent sees the exact image you're looking at.
 
-1. Open a PDF from the library. Use **Text** (V) to select a passage or **Region** (R) to draw a rectangle. Region selection works on a figure, a formula, or an entire scanned page. You can describe what the rectangle contains.
-2. Choose a color beside the selection. **Save highlight** immediately saves the selection. To write something, use the annotation editor and choose **Save note**. **Ask agent** submits a question using the selected agent mode.
-3. Reopen the highlight from the page or the list of annotations. Paperbraid remembers the page and the selection’s coordinates, so changing zoom does not move the highlight to another sentence. It also saves the selected words or a PNG crop of the region.
+1. Open a PDF from the library. Use **Text** (`V`) to highlight text or **Region** (`R`) to draw a box (you can add a quick description of what's inside).
+2. Pick a color next to your selection. Hit **Save highlight** to save it as-is, **Save note** to jot down a note, or **Ask agent** to send a question using your selected agent mode.
+3. Click the highlight on the page or in the sidebar to reopen it anytime. Paperbraid saves the page, zoom-proof coordinates, and either the selected text or a PNG crop.
 
-The selection stays highlighted while you write. Use the palette’s copy action or Cmd/Ctrl+C to copy the passage. The reader rejoins words split by a PDF line break when it can identify the break. Click an empty area or press Esc to dismiss the palette and deselect. Esc also exits Region mode and clears an unsaved selection.
+Your selection stays highlighted while you type. Copy it with the toolbar button or `Cmd/Ctrl+C` (Paperbraid automatically rejoins words split across PDF line breaks when it can). Click outside or press `Esc` to dismiss the palette, exit Region mode, or clear an unsaved selection.
 
 ## Discuss several pieces together
 
-To ask how a figure supports a claim on another page, mark the figure and select the claim before saving. Both pieces appear in one draft, each with a link back to its own page. Remove a piece from the draft if you selected too much.
+Want to ask how a figure relates to a claim three pages later? Mark both before saving—they'll land in one draft, each linked back to its own page, and you can drop any piece you don't need.
 
-If you already saved one highlight, open it and choose **Add selection**. If both highlights are saved, choose **Combine annotations** in the list and select them there. Paperbraid starts a discussion with the expanded selection so new questions include both pieces. Earlier threads retain the context their answers were based on.
+Already saved them separately? Open one highlight and click **Add selection**, or hit **Combine annotations** in the list to merge existing highlights into a new thread. Earlier threads keep the original context their answers were based on.
 
-Write annotations and follow-ups in Markdown. The toolbar adds links, emphasis, lists, code, and equations. The following note uses a list and both forms of math.
+Notes and follow-ups support Markdown and math (use the toolbar for links, formatting, code, lists, and equations):
 
 ~~~markdown
 1. Which paths does the model admit?
@@ -27,20 +27,26 @@ d(v) = 1 + d(w)
 $$
 ~~~
 
-**Preview** renders the text and math. Enter continues a numbered, bullet, or task list. Enter on an empty item exits the list. Shift+Enter inserts a plain line break. Cmd/Ctrl+B, I, and K format selections. Cmd/Ctrl+Enter submits a question from a composer.
+Hit **Preview** to see rendered text and math. `Enter` continues a list (press it on an empty item to exit), `Shift+Enter` adds a line break, `Cmd/Ctrl+B/I/K` formats selected text, and `Cmd/Ctrl+Enter` submits your question.
 
 ## Follow a discussion
 
-Open a highlight to continue its thread. If you want the agent to reconsider a different opening question, edit the original note and choose **Save & restart**. You can still read the previous answers in the history selector. To remove a single exchange, choose **Delete question** beside it. Paperbraid discards any answer that arrives after that question is deleted or cancelled.
+Click any highlight to pick up its thread. To try a different opening question, edit the original note and hit **Save & restart**—older answers stay tucked away in the history selector. Click **Delete question** to remove a single turn; any late answer arriving after a deletion or cancellation gets ignored.
 
-Select part of an agent reply to open its selection menu. **Reply to selection** sends a question about that passage. **Add to question** collects it in the composer and lets you attach a comment. You can collect up to 12 passages across replies. **Copy selected text** and the normal copy shortcut also work. Submitted questions retain quoted text and context even if the source reply is later removed.
+Highlight part of an agent's reply to bring up its quick menu:
 
-Choose **All annotations** to return to the list at any time. Filter by color, open or resolved status, **Unanswered**, or **Unread replies**. Read status is local to the browser. Export the paper’s annotations and current and archived threads as Markdown or JSON from the reader or CLI. [Export commands](cli.md#exports-and-context)
+- **Reply to selection** asks a follow-up about that exact line right away.
+- **Add to question** stages it in the composer so you can add a comment or bundle up to 12 quotes across replies.
+- **Copy selected text** (or `Cmd/Ctrl+C`) copies as usual.
+
+Submitted questions keep their quoted text and context even if you later delete the original reply.
+
+Click **All annotations** to jump back to the full list, where you can filter by color, open/resolved status, **Unanswered**, or **Unread replies** (read status is stored per browser). You can export a paper's annotations and all current/archived threads as Markdown or JSON from the reader or CLI. [Export commands](cli.md#exports-and-context)
 
 ## Navigate the paper
 
-- Switch between papers in the tab bar. Closing a tab keeps the paper in the library. Open tabs and reading positions are restored in the same browser.
-- Use page controls, PDF zoom, **Fit width**, or Cmd/Ctrl+F to search extracted text. **Settings → UI text size** changes the interface independently of PDF zoom. Settings also offers light, dark, and system themes.
-- The outline combines embedded bookmarks with detected headings. Collapse it to the top level or use the outline editor to correct a title, page, nesting level, or position.
-- Hover or keyboard-focus a citation, figure, equation, or table reference to preview it. Citation previews contain selectable text and a copy button. Visual targets have thumbnails. Click the reference or its page link to jump to the destination.
-- Pages without a text layer can be marked with **Region**. Text search, inferred references, and automatic headings depend on the PDF’s text or bookmarks. Paperbraid does not perform OCR.
+- **Tabs:** Switch papers from the tab bar. Closing a tab doesn't remove the paper from your library, and open tabs and scroll positions are restored per browser.
+- **View & search:** Use the page controls, zoom, **Fit width**, or `Cmd/Ctrl+F` to search text. **Settings → UI text size** scales the interface without changing PDF zoom, and you can switch between Light, Dark, and System themes.
+- **Outline:** Combines PDF bookmarks with detected headings. Collapse it to top-level sections or open the outline editor to fix titles, pages, nesting, or positions.
+- **Inline previews:** Hover or focus any citation, figure, equation, or table reference to preview it (with selectable text and a copy button for citations, or thumbnails for visuals). Click to jump straight there.
+- **Scanned pages:** Paperbraid doesn't run OCR, so text search, auto-headings, and inferred references need an embedded text layer. You can still annotate any scanned page using **Region**.
