@@ -1,0 +1,143 @@
+import assert from "node:assert/strict";
+import { copyFile, mkdtemp, mkdir, readFile, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { chromium } from "playwright";
+import { createFixture } from "./create-fixture.js";
+import { startServer } from "../server/app.js";
+
+const directory = await mkdtemp(path.join(os.tmpdir(), "paperbraid-reader-actions-"));
+const output = path.resolve("output/playwright/reader-actions");
+await mkdir(output, { recursive: true });
+const service = await startServer({ home: path.join(directory, "home"), port: 0 });
+const browser = await chromium.launch({ channel: "chromium", headless: true });
+const page = await browser.newPage({ viewport: { width: 1280, height: 960 } });
+page.setDefaultTimeout(10000);
+const errors = [];
+page.on("pageerror", (error) => errors.push(error.message));
+const nativeCopy = () => page.keyboard.press("ControlOrMeta+c");
+const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
+const checks = [];
+
+try {
+  const file = path.join(directory, "read.pdf");
+  const other = path.join(directory, "other.pdf");
+  if (process.argv[2]) await copyFile(process.argv[2], file);
+  else await createFixture(file);
+  await copyFile(process.argv[3] || file, other);
+  const paper = await service.store.openPaper(file, { title: "Reader actions" });
+  const second = await service.store.openPaper(other, { title: "Keep this paper" });
+  const id = paper.document.id;
+  const group = await service.groups.save(null, { name: "Networking verification", paperIds: [id, second.document.id] });
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: service.url });
+  await page.addInitScript(() => localStorage.setItem("paperbraid-ui-text-size", "175"));
+  await page.goto(service.url);
+  await page.getByRole("button", { name: "Export BibTeX", exact: true }).click();
+  const groupLabel = page.locator(".citation-scope label").filter({ hasText: "Networking verification" });
+  await groupLabel.getByRole("checkbox", { name: "Networking verification (2)" }).check();
+  assert.ok(await groupLabel.locator("small").evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const boxes = [...range.getClientRects()].filter((rect) => rect.width);
+    const name = element.previousElementSibling.getBoundingClientRect();
+    return element.textContent === "(2)" && boxes.length > 0 && boxes.every((box) => Math.abs(box.top - boxes[0].top) < 1)
+      && boxes[0].top < name.top + parseFloat(getComputedStyle(element.previousElementSibling).fontSize)
+      && element.getBoundingClientRect().right <= element.closest("fieldset").getBoundingClientRect().right;
+  }));
+  await page.getByRole("dialog").screenshot({ path: path.join(output, "bibtex-count.png") });
+  await page.getByRole("button", { name: "Close dialog" }).click();
+  checks.push("The full (2) count stays on one line in a wrapping group name at 175% UI size.");
+  await page.goto(service.url + "/?paper=" + id);
+  const firstLayer = page.locator('.pdf-page[data-page="1"] .textLayer');
+  const line = firstLayer.locator("span").filter({ hasText: /[A-Za-z][A-Za-z ,.-]{17}/ }).first();
+  await line.scrollIntoViewIfNeeded();
+  const drag = await line.evaluate((el) => {
+    const node = el.firstChild;
+    const range = document.createRange();
+    range.setStart(node, 1);
+    range.setEnd(node, Math.min(node.length - 1, 16));
+    const rect = range.getBoundingClientRect();
+    return { x1: rect.left + .15, x2: rect.right - .15, y: rect.top + rect.height / 2 };
+  });
+  await page.mouse.move(drag.x1, drag.y);
+  await page.mouse.down();
+  await page.mouse.move(drag.x2, drag.y, { steps: 12 });
+  await page.mouse.up();
+  const draft = page.locator(".draft-card");
+  await draft.waitFor();
+  const quote = (await draft.locator(".source-quote").innerText()).trim();
+  assert.ok(quote.length > 6);
+  assert.ok(await page.evaluate(() => !getSelection().isCollapsed && !document.activeElement.matches("input,textarea")));
+  await nativeCopy();
+  assert.equal(await clipboard(), quote);
+  const palette = page.locator('.pdf-page[data-page="1"] .selection-toolbar');
+  await palette.getByRole("button", { name: "green highlight" }).click();
+  await page.evaluate(() => navigator.clipboard.writeText("clipboard check"));
+  await palette.getByRole("button", { name: "Copy selected text" }).click();
+  assert.equal(await clipboard(), quote);
+  await palette.getByRole("button", { name: "Save highlight" }).click();
+  await draft.waitFor({ state: "hidden" });
+  await page.keyboard.press("Escape");
+  await palette.waitFor({ state: "hidden" });
+  checks.push("A mouse-dragged PDF selection copies with the system shortcut and palette, keeps its color, saves, and deselects on Escape.");
+
+  const secondLayer = page.locator('.pdf-page[data-page="2"] .textLayer');
+  await secondLayer.scrollIntoViewIfNeeded();
+  await secondLayer.locator("span").first().waitFor();
+  await page.evaluate(() => {
+    const lines = (number) => [...document.querySelectorAll('[data-page="' + number + '"] .textLayer span')].map(el => el.firstChild).filter(n => n?.nodeType === Node.TEXT_NODE && n.textContent.trim());
+    const start = lines(1).at(-1);
+    const end = lines(2)[0];
+    getSelection().setBaseAndExtent(end, Math.min(end.length, 12), start, Math.max(0, start.length - 12));
+    end.parentElement.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, button: 0 }));
+  });
+  await draft.locator(".source-quote").nth(1).waitFor();
+  const pieces = (await draft.locator(".source-quote").allInnerTexts()).map((s) => s.trim());
+  await nativeCopy();
+  assert.equal(await clipboard(), pieces.join("\n\n"));
+  const note = page.locator("#annotation-note");
+  await note.fill("Select only this word.");
+  await note.evaluate((el) => el.setSelectionRange(7, 11));
+  await nativeCopy();
+  assert.equal(await clipboard(), "only");
+  await page.keyboard.press("Escape");
+  checks.push("Backward selection across a page break copies both passages and excludes reader controls; copying in the note field uses its own selection.");
+
+  await page.getByRole("tab", { name: "Library", exact: true }).click();
+  const trash = page.getByRole("button", { name: "Delete Reader actions", exact: true });
+  const [annotation] = (await service.store.read(id)).annotations;
+  const oldDraft = "paperbraid-thread-draft:" + annotation.id + ":" + annotation.activeThreadId;
+  const currentDraft = "paperbraid-thread-draft:" + id + ":" + annotation.id + ":" + annotation.activeThreadId;
+  const otherDraft = "paperbraid-thread-draft:" + second.document.id + ":another:thread";
+  await page.evaluate((keys) => keys.forEach((key) => sessionStorage.setItem(key, "test draft")), [oldDraft, currentDraft, otherDraft]);
+  await trash.click();
+  const confirm = page.getByRole("dialog", { name: "Delete paper?" });
+  const permanent = confirm.getByRole("checkbox", { name: /permanently delete/ });
+  assert.ok(!(await permanent.isChecked()));
+  await permanent.check();
+  assert.equal(await confirm.locator("code").innerText(), paper.pdfPath);
+  await confirm.screenshot({ path: path.join(output, "delete-permanently.png") });
+  await confirm.getByRole("button", { name: "Cancel", exact: true }).click();
+  assert.ok((await readFile(file)).length > 0);
+  await trash.click();
+  assert.ok(!(await permanent.isChecked()));
+  await permanent.check();
+  await confirm.getByRole("button", { name: "Delete permanently", exact: true }).click();
+  await trash.waitFor({ state: "hidden" });
+  for (const removed of [file, paper.sidecarPath, paper.sidecarPath + ".bak"]) {
+    await assert.rejects(readFile(removed), { code: "ENOENT" });
+  }
+  assert.deepEqual((await service.groups.get(group.id)).paperIds, [second.document.id]);
+  assert.ok((await readFile(other)).length > 0);
+  assert.deepEqual(await page.evaluate((keys) => keys.map((key) => sessionStorage.getItem(key)), [oldDraft, currentDraft, otherDraft]), [null, null, "test draft"]);
+  checks.push("Permanent deletion is opt-in, cancellation leaves files in place, and confirming deletes the displayed PDF and its notes without affecting another paper.");
+  assert.deepEqual(errors, []);
+  console.log(JSON.stringify({ passed: true, checks }, null, 2));
+} catch (error) {
+  await page.screenshot({ path: path.join(output, "failure.png") }).catch(() => {});
+  throw error;
+} finally {
+  await browser.close();
+  await service.close();
+  await rm(directory, { recursive: true, force: true });
+}

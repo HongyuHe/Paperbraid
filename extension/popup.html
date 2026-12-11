@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width">
+  <title>Paperbraid Importer</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header><img src="icon.png" alt=""><h1>Paperbraid</h1></header>
+  <p id="status" role="status" aria-live="polite">Saving paper…</p>
+  <p id="paper-title" hidden></p>
+  <div id="choices" hidden>
+    <label for="candidate">Paper to save</label>
+    <select id="candidate"></select>
+    <button id="save-choice" type="button">Save selected paper</button>
+  </div>
+  <button id="allow" type="button" hidden></button>
+  <button id="retry" type="button" hidden>Try again</button>
+  <div id="saved" hidden>
+    <label for="group">Save to</label>
+    <select id="group" title="Use this destination for the next paper too"></select>
+    <a id="open-paper" target="_blank" rel="noopener">Open in Paperbraid</a>
+  </div>
+  <details id="settings">
+    <summary>Connection settings</summary>
+    <form id="pair-form">
+      <label for="server">Paperbraid server</label>
+      <input id="server" type="url" value="http://127.0.0.1:4317" required>
+      <label for="token">Pairing key</label>
+      <input id="token" type="password" autocomplete="off" required>
+      <p class="hint">Copy the pairing key from Paperbraid Settings.</p>
+      <button type="submit">Pair extension</button>
+    </form>
+  </details>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

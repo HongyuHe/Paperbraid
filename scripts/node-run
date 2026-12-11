@@ -1,0 +1,17 @@
+#!/bin/bash
+set -e
+PAPERBRAID_NODE="$(command -v node || true)"
+paperbraid_node_supported() {
+  [ -n "$1" ] && [ -x "$1" ] && "$1" -e 'const [a,b]=process.versions.node.split(".").map(Number); process.exit(a>22 || a===22&&b>=13 ? 0 : 1)' >/dev/null 2>&1
+}
+if ! paperbraid_node_supported "$PAPERBRAID_NODE"; then
+  PAPERBRAID_NODE=""
+  for PAPERBRAID_CANDIDATE in "$HOME"/.nvm/versions/node/v2[2-9].*/bin/node /opt/homebrew/opt/node@22/bin/node /opt/homebrew/opt/node@24/bin/node; do
+    if paperbraid_node_supported "$PAPERBRAID_CANDIDATE"; then PAPERBRAID_NODE="$PAPERBRAID_CANDIDATE"; fi
+  done
+fi
+if [ -z "$PAPERBRAID_NODE" ]; then
+  echo "Paperbraid requires Node.js 22.13 or newer. Install Node.js, then rerun this command." >&2
+  exit 1
+fi
+exec "$PAPERBRAID_NODE" "$@"

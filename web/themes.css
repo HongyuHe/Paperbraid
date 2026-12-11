@@ -1,0 +1,111 @@
+:root {
+  color-scheme: light;
+  --brand-parchment: #e1d5b6;
+  --brand-bronze: #a2896a;
+  --background: color-mix(in srgb, var(--brand-parchment) 9%, white);
+  --panel: var(--background);
+  --surface: #ffffff;
+  --surface-muted: color-mix(in srgb, var(--brand-parchment) 38%, white);
+  --surface-hover: color-mix(in srgb, var(--brand-parchment) 56%, white);
+  --surface-selected: color-mix(in srgb, var(--brand-parchment) 75%, white);
+  --surface-disabled: color-mix(in srgb, var(--brand-bronze) 20%, white);
+  --text-primary: #000000;
+  --text-secondary: #000000;
+  --text-muted: #000000;
+  --line: color-mix(in srgb, var(--brand-bronze) 32%, white);
+  --control-border: color-mix(in srgb, var(--brand-bronze) 93%, black);
+  --accent: color-mix(in srgb, var(--brand-bronze) 63%, black);
+  --accent-hover: color-mix(in srgb, var(--brand-bronze) 53%, black);
+  --accent-light: color-mix(in srgb, var(--brand-parchment) 48%, white);
+  --on-accent: #ffffff;
+  --focus: var(--accent);
+  --focus-ring: color-mix(in srgb, var(--focus) 24%, transparent);
+  --link: #000000;
+  --reader-background: color-mix(in srgb, var(--brand-parchment) 29%, white);
+  --selection-background: var(--brand-parchment);
+  --selection-text: #000000;
+  --message-user-background: color-mix(in srgb, var(--brand-parchment) 85%, white);
+  --message-agent-background: color-mix(in srgb, var(--brand-bronze) 8%, white);
+  --success-background: #edf6e5;
+  --success-text: #000000;
+  --success-border: #738b62;
+  --warning-background: #fff2d7;
+  --warning-text: #000000;
+  --warning-border: #b69b60;
+  --danger-text: #000000;
+  --status-success: #60824b;
+  --status-working: #b17b35;
+  --active-tab: var(--accent);
+  --scrollbar: var(--control-border);
+  --overlay: color-mix(in srgb, var(--accent) 32%, transparent);
+  --shadow: color-mix(in srgb, var(--accent) 24%, transparent);
+  --shadow-soft: color-mix(in srgb, var(--accent) 8%, transparent);
+  --muted: var(--text-muted);
+  --soft: var(--surface-muted);
+  --ink: var(--text-primary);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #000000;
+  --panel: var(--background);
+  --surface: color-mix(in srgb, var(--brand-bronze) 15%, black);
+  --surface-muted: color-mix(in srgb, var(--brand-bronze) 20%, black);
+  --surface-hover: color-mix(in srgb, var(--brand-bronze) 26%, black);
+  --surface-selected: color-mix(in srgb, var(--brand-bronze) 34%, black);
+  --surface-disabled: color-mix(in srgb, var(--brand-bronze) 21%, black);
+  --text-primary: #ffffff;
+  --text-secondary: #ffffff;
+  --text-muted: #ffffff;
+  --line: color-mix(in srgb, var(--brand-bronze) 40%, black);
+  --control-border: color-mix(in srgb, var(--brand-bronze) 86%, black);
+  --accent: var(--brand-parchment);
+  --accent-hover: color-mix(in srgb, var(--brand-parchment) 72%, white);
+  --accent-light: color-mix(in srgb, var(--brand-bronze) 35%, black);
+  --on-accent: #000000;
+  --link: #ffffff;
+  --reader-background: var(--background);
+  --selection-background: color-mix(in srgb, var(--brand-bronze) 43%, black);
+  --selection-text: #ffffff;
+  --message-user-background: color-mix(in srgb, var(--brand-bronze) 32%, black);
+  --message-agent-background: color-mix(in srgb, var(--brand-parchment) 11%, black);
+  --success-background: #18352b;
+  --success-text: #ffffff;
+  --success-border: #79b698;
+  --warning-background: #3b2d14;
+  --warning-text: #ffffff;
+  --warning-border: #c3a76d;
+  --danger-text: #ffffff;
+  --status-success: #b3e98c;
+  --status-working: #ffd397;
+  --overlay: #00000099;
+  --shadow: #00000088;
+  --shadow-soft: #00000040;
+}
+
+.pdf-page,
+.reference-thumbnail {
+  background: #ffffff;
+  color-scheme: light;
+}
+.pdf-page .page-loading,
+.reference-thumbnail {
+  color: #000000;
+}
+.reference-trigger:focus-visible {
+  outline-color: #365a86;
+}
+.color-picker button {
+  color: #000000;
+}
+.danger,
+.danger:hover,
+.button.danger,
+.button.danger:hover {
+  color: var(--danger-text);
+}
+input,
+textarea,
+select {
+  accent-color: var(--accent);
+}

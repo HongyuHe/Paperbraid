@@ -1,0 +1,10 @@
+#!/bin/bash
+set -e
+PAPERBRAID_SOURCE="$0"
+while [ -h "$PAPERBRAID_SOURCE" ]; do
+  PAPERBRAID_LINK_DIR="$(cd "$(dirname "$PAPERBRAID_SOURCE")" && pwd)"
+  PAPERBRAID_SOURCE="$(readlink "$PAPERBRAID_SOURCE")"
+  case "$PAPERBRAID_SOURCE" in /*) ;; *) PAPERBRAID_SOURCE="$PAPERBRAID_LINK_DIR/$PAPERBRAID_SOURCE" ;; esac
+done
+PAPERBRAID_ROOT="$(cd "$(dirname "$PAPERBRAID_SOURCE")" && pwd)"
+exec "$PAPERBRAID_ROOT/scripts/node-run" "$PAPERBRAID_ROOT/bin/braid.js" "$@"

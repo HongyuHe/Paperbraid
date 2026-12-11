@@ -1,0 +1,5 @@
+* text=auto
+/braid text eol=lf
+/scripts/node-run text eol=lf
+*.png binary
+*.pdf binary

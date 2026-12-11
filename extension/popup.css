@@ -1,0 +1,19 @@
+:root { color-scheme: light dark; --bg: #fcfbf8; --fg: #000; --surface: #fff; --border: #8d7b61; --accent: #f0e5cc; }
+@media (prefers-color-scheme: dark) { :root { --bg: #000; --fg: #fff; --surface: #191714; --border: #a18b6b; --accent: #342c22; } }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { width: 320px; margin: 0; padding: 15px; background: var(--bg); color: var(--fg); font: 15px/1.45 system-ui, sans-serif; }
+header { display: flex; align-items: center; gap: 8px; }
+header img { width: 26px; height: 26px; object-fit: contain; }
+h1 { font-size: 18px; margin: 0; }
+#status, #paper-title { overflow-wrap: anywhere; margin: 8px 0 0; }
+#paper-title { font-family: Georgia, serif; font-size: 17px; }
+label { display: block; margin: 12px 0 4px; font-weight: 600; }
+input, select, button { color: var(--fg); background: var(--surface); border: 1px solid var(--border); border-radius: 5px; padding: 6px 8px; width: 100%; font: inherit; }
+button { margin-top: 10px; background: var(--accent); cursor: pointer; font-weight: 600; }
+button:disabled { cursor: default; }
+.hint { font-size: 13px; margin: 6px 0; }
+a { display: inline-block; margin-top: 8px; color: var(--fg); }
+details { border-top: 1px solid var(--border); margin-top: 12px; padding-top: 8px; font-size: 13px; }
+summary { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
