@@ -52,7 +52,7 @@ On a Linux runner that needs Chromium system libraries, use `npx --no-install pl
 
 Automated checks use fictional paper content, simulated agent replies, and local test services. Live publisher access, provider accounts, and GitHub permissions depend on the user’s environment. When reporting a bug, include the failing command and the smallest redistributable example that reproduces it.
 
-To refresh the README demos, build the reader, install Chromium, and pass a local copy of the NetNomos paper to the screenshot command. The paper is available from its [USENIX proceedings page](https://www.usenix.org/conference/nsdi26/presentation/he).
+To refresh the screenshots in the README’s [Features section](README.md#features), build the reader, install Chromium, and pass a local copy of the NetNomos paper to the screenshot command. The paper is available from its [USENIX proceedings page](https://www.usenix.org/conference/nsdi26/presentation/he).
 
 ~~~sh
 npm run docs:screenshots -- "/path/to/netnomos.pdf"

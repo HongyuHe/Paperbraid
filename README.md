@@ -1,10 +1,9 @@
-# Paperbraid
-
-<img src="public/paperbraid.png" alt="Paperbraid logo" align="right" width="104" height="104">
+<h1 align="center">
+  <img src="public/paperbraid.png" alt="" align="absmiddle" width="56" height="56">
+  Paperbraid
+</h1>
 
 Paperbraid lets you ask Codex or Claude Code about the part of a paper you are reading. Select a sentence or draw a box around a figure, then choose **Ask agent**. Paperbraid gives the agent the passage or cropped image along with the surrounding paragraph and section when the PDF provides them. The answer appears beside the selection.
-
-Paperbraid saves each highlight, its location, and the discussion in a JSON file beside the PDF. Keep the two files together to reopen the conversation at the same place, even after the agent chat ends.
 
 ## Run it locally
 
@@ -23,7 +22,11 @@ Try **Region** on page 2 of the sample. Draw a box around the diagram, choose **
 - To use the shorter command in the guides, run `npm link` once. You can always substitute `./braid` from the checkout.
 - To answer questions in an existing Codex or Claude Code chat, run `./braid install-skill`. The skill gives that chat instructions for reading submitted questions and sending answers back. You can also have Paperbraid start a signed-in agent directly when you submit a question. [Agent setup](docs/agent-setup.md)
 
-## Save a paper from Chrome
+## Features
+
+NetNomos uses rules learned from network data to guide a language model’s output. The figure annotation below uses Figure 2 from the paper *Making Logic a First-Class Citizen in Generative ML for Networking* by Hongyu Hè, Minhao Jin, and Maria Apostolaki, published at the 2026 USENIX Symposium on Networked Systems Design and Implementation (NSDI). The notes and conversation are examples created for the walkthrough. [Paper and citation at USENIX](https://www.usenix.org/conference/nsdi26/presentation/he)
+
+### Save a paper from Chrome
 
 The **Paperbraid Importer** saves a PDF and its citation details from the tab you’re reading. It works on arXiv abstracts, ACM Digital Library pages, authors’ pages that link to papers, and direct PDF links.
 
@@ -32,10 +35,6 @@ The **Paperbraid Importer** saves a PDF and its citation details from the tab yo
 3. While viewing a paper, click **Save to Paperbraid** in Chrome’s toolbar. Use **Save to** to file it in a group, or **Open in Paperbraid** to start reading. The importer remembers the group for your next save.
 
 <img src="docs/images/chrome-importer-dark.png" width="320" alt="Paperbraid’s Chrome importer showing NetNomos filed in the Reading queue group">
-
-## Demos
-
-NetNomos uses rules learned from network data to guide a language model’s output. The demos use Figure 2 from the paper *Making Logic a First-Class Citizen in Generative ML for Networking* by Hongyu Hè, Minhao Jin, and Maria Apostolaki, published at the 2026 USENIX Symposium on Networked Systems Design and Implementation (NSDI). The notes and conversation are examples created for the walkthrough. [Paper and citation at USENIX](https://www.usenix.org/conference/nsdi26/presentation/he)
 
 ### Import from Zotero
 
@@ -88,10 +87,14 @@ Choose **Settings → Theme → Light** to switch the interface. The title page 
 | Look up a command, setting, or common error | [CLI reference](docs/cli.md) and [Troubleshooting](docs/troubleshooting.md) |
 | Run the test suite, change a component, or prepare a release | [Contributing](CONTRIBUTING.md) |
 
-## What leaves the machine
+## Storage and privacy
 
-Reading and highlighting use the copy of the PDF on your computer. When you submit a question, the selected agent receives the relevant text, images, and discussion. Other features contact services for specific purposes. The Chrome extension downloads a PDF from the site you are viewing, and BibTeX export can look up a digital object identifier (DOI) through Crossref to fill missing citation fields.
+Paperbraid saves each highlight, its location, and the discussion in a JSON file beside the PDF. Keep the two files together to reopen the conversation at the same place, even after the agent chat ends.
+
+Reading and highlighting use the copy of the PDF on your computer. When you submit a question, the selected agent receives the relevant text, images, and discussion. The Chrome extension downloads a PDF from the site you are viewing, and BibTeX export can look up a digital object identifier (DOI) through Crossref to fill missing citation fields.
 
 GitHub sync can publish PDFs and private conversations, so choose a separate data repository with the visibility you intend. Paperbraid lists the files for your approval before uploading. [Storage and synchronization](docs/storage-and-sync.md)
+
+## License
 
 Paperbraid’s code and original documentation are distributed under the [MIT license](LICENSE). Imported papers and the NetNomos excerpts shown above retain their original copyright and license terms.
