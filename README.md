@@ -3,7 +3,11 @@
   Paperbraid
 </h1>
 
-Paperbraid lets you ask Codex or Claude Code about whatever part of a paper you're reading. Highlight a sentence or draw a box around a figure, hit <kbd>Ask agent</kbd>, and Paperbraid sends the passage or cropped image—plus the surrounding paragraph and section when available—to your agent. The answer shows up right beside your selection.
+<p align="center">
+  <strong>Take back control of how you read papers with interactive AI all in one place</strong>
+</p>
+
+Tired of whole-paper AI summaries and the hassle of pointing a separate chat to the exact passage/figure/formula you mean? **Paperbraid** keeps reading and asking questions together in one place, so you can dig into a paper interactively without bouncing between apps. Highlight a sentence or draw a box around a figure, hit <kbd>Ask agent</kbd>, and Paperbraid sends the selection (plus the surrounding paragraph and section) to your agent. The answer shows up right beside what you're reading.
 
 ## Download and run
 
@@ -36,7 +40,7 @@ On page 2, click <kbd>Region</kbd> (or press <kbd>R</kbd>), draw a box around th
 
 ## Features
 
-Example paper: [NetNomos (NSDI 2026)](https://www.usenix.org/conference/nsdi26/presentation/he)
+Example paper: [NetNomos [NSDI 2026]](https://www.usenix.org/conference/nsdi26/presentation/he)
 
 ### Save a paper from Chrome
 
@@ -56,11 +60,11 @@ Click <kbd>Import from Zotero</kbd> in the library, search by title (like “Net
 
 ### Ask about a figure
 
-Select a figure—like Figure 2 below—and ask what's going on at a specific step. Paperbraid attaches the cropped diagram so the agent sees what you see.
+Choose <kbd>Region</kbd> and draw a box around the part of the figure you want to ask about. Here, we selected step ⑤ in Figure 4 and asked why the solver chose 1. Paperbraid sends the cropped image with your question.
 
-![Dark reader with Figure 2 selected, the NetNomos outline, and an answer beside the diagram](docs/images/reader-dark.png)
+![Paperbraid showing step ⑤ boxed in red in NetNomos Figure 4, with the agent’s answer and a follow-up on one highlighted sentence in the sidebar](docs/images/netnomos-figure-4-dark.png)
 
-### Reply to one sentence in an answer
+### Reply to parts of a reply
 
 Highlight a specific line in an agent's reply to follow up on just that point. <kbd>Send reply</kbd> asks right away; <kbd>Add to question</kbd> drops it into the composer so you can bundle several quotes together.
 
