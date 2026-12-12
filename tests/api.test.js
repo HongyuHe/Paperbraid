@@ -6,6 +6,7 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  readdir,
   realpath,
   rm,
   writeFile,
@@ -50,9 +51,16 @@ async function serviceFor(t, options = {}) {
   return { ...fixture, service, request };
 }
 
+async function confirmImport(request, route, body) {
+  const { response, data } = await request(route, body);
+  assert.equal(response.status, 409);
+  assert.equal(data.duplicate.reason, "file");
+  return request(route, body, "POST", { "X-Paperbraid-Confirmation": data.duplicate.confirmation });
+}
+
 test("HTTP opening, validation, search index, exports, and same-origin protection", async (t) => {
   const { service, request, file, paperId } = await serviceFor(t);
-  let result = await request("/open", { path: file });
+  let result = await confirmImport(request, "/open", { path: file });
   assert.equal(result.response.status, 201);
   result = await request(`/papers/${paperId}/annotations`, {
     ...textAnnotation,
@@ -92,12 +100,13 @@ test("uploaded PDFs in the hidden library directory can be read and range-reques
   });
   t.after(() => service.close());
   const bytes = await readFile(file);
-  const upload = () =>
+  const upload = (confirmation) =>
     fetch(`${service.url}/api/upload`, {
       method: "POST",
       headers: {
         "Content-Type": "application/pdf",
         "X-Filename": encodeURIComponent("Dropped paper.pdf"),
+        ...(confirmation && { "X-Paperbraid-Confirmation": confirmation }),
       },
       body: bytes,
     });
@@ -124,12 +133,80 @@ test("uploaded PDFs in the hidden library directory can be read and range-reques
     bytes.subarray(0, 32),
   );
   const repeated = await upload();
-  assert.equal((await repeated.json()).document.id, paper.document.id);
+  assert.equal(repeated.status, 409);
+  const { duplicate } = await repeated.json();
+  assert.equal(duplicate.sameLocation, true);
+  assert.equal(duplicate.paperId, paper.document.id);
+  assert.equal((await (await upload(duplicate.confirmation)).json()).document.id, paper.document.id);
   assert.equal((await service.store.library()).length, 1);
   assert.equal(
     (await fetch(`${service.url}/api/papers/unknown/pdf`)).status,
     404,
   );
+});
+
+test("duplicate warnings precede writes and apply only to the reviewed file and library match", async (t) => {
+  const { service, directory, file, request, paperId } = await serviceFor(t);
+  const { store } = service;
+  const bytes = await readFile(file);
+  await store.renamePaper(paperId, "My private title");
+  const entry = await store.entry(paperId);
+  const original = await readFile(entry.sidecarPath);
+  const localPath = path.join(directory, "another name.pdf");
+  await writeFile(localPath, bytes);
+  const exact = await request("/open", { path: localPath });
+  assert.equal(exact.response.status, 409);
+  assert.equal(exact.data.duplicate.paperId, paperId);
+  assert.equal(exact.data.duplicate.reason, "file");
+  assert.equal(exact.data.duplicate.sameLocation, false);
+  await assert.rejects(readFile(localPath + ".paperbraid.json"), { code: "ENOENT" });
+
+  const revised = Buffer.concat([bytes, Buffer.from("\n% revised version\n")]);
+  const upload = (confirmation) => fetch(service.url + "/api/upload", {
+    method: "POST", body: revised,
+    headers: {
+      "Content-Type": "application/pdf", "X-Filename": "revision.pdf",
+      ...(confirmation && { "X-Paperbraid-Confirmation": confirmation }),
+    },
+  });
+  const response = await upload(exact.data.duplicate.confirmation);
+  assert.equal(response.status, 409);
+  const { duplicate } = await response.json();
+  assert.equal(duplicate.reason, "title");
+  assert.equal(duplicate.title, "My private title");
+  assert.equal(duplicate.paperId, paperId);
+  assert.equal((await store.library()).length, 1);
+  assert.ok(!(await readdir(store.home)).includes("papers"));
+  assert.deepEqual(await readFile(entry.sidecarPath), original);
+
+  const accepted = await upload(duplicate.confirmation);
+  assert.equal(accepted.status, 201);
+  assert.notEqual((await accepted.json()).document.id, paperId);
+  assert.equal((await store.library()).length, 2);
+  assert.equal((await upload(duplicate.confirmation)).status, 409);
+  assert.deepEqual(await readFile(entry.sidecarPath), original);
+});
+
+test("group changes apply to the entire selection and preserve other members", async (t) => {
+  const { service, request, paperId, file, directory } = await serviceFor(t);
+  const { store, groups } = service;
+  const others = [];
+  for (const name of ["second.pdf", "third.pdf"]) {
+    const copy = path.join(directory, name);
+    await writeFile(copy, await readFile(file));
+    others.push((await store.openPaper(copy)).document.id);
+  }
+  const [second, third] = others;
+  const firstGroup = await groups.save(null, { name: "First", paperIds: [paperId, third] });
+  const secondGroup = await groups.save(null, { name: "Second", paperIds: [paperId] });
+  const update = (paperIds, add) => request(`/groups/${firstGroup.id}/papers`, { paperIds, add }, "PATCH");
+  assert.equal((await update([paperId, "missing"], false)).response.status, 404);
+  assert.deepEqual(await groups.get(firstGroup.id), firstGroup);
+  assert.equal((await update([paperId, second], "false")).response.status, 400);
+  assert.equal((await update([], true)).response.status, 400);
+  assert.deepEqual((await update([paperId, second, second], true)).data.paperIds, [paperId, third, second]);
+  assert.deepEqual((await update([paperId, second], false)).data.paperIds, [third]);
+  assert.deepEqual(await groups.get(secondGroup.id), secondGroup);
 });
 
 test("deleting a paper removes all memberships and preserves its PDF and conversation history", async (t) => {
@@ -187,7 +264,7 @@ test("deleting a paper removes all memberships and preserves its PDF and convers
     (await request(`/papers/${paperId}`, undefined, "DELETE")).response.status,
     404,
   );
-  const reopened = await request("/open", { path: file });
+  const reopened = await confirmImport(request, "/open", { path: file });
   assert.equal(reopened.response.status, 201);
   assert.equal(reopened.data.document.id, paperId);
   assert.deepEqual(
@@ -745,7 +822,7 @@ test("Zotero import handles personal and group libraries, multiple PDFs, and loc
     "/zotero/items/PARENT01/attachments?library=groups/1234",
   );
   assert.equal(attachments.data.length, 2);
-  const imported = await request("/zotero/import", {
+  const imported = await confirmImport(request, "/zotero/import", {
     key: "ATTACH01",
     library: "groups/1234",
   });
@@ -755,7 +832,7 @@ test("Zotero import handles personal and group libraries, multiple PDFs, and loc
   assert.equal(imported.data.annotations[0].color, "#ff6666");
   assert.equal(imported.data.zoteroImport.added, 1);
   assert.equal(imported.data.requests.length, 0);
-  const repeated = await request("/zotero/import", {
+  const repeated = await confirmImport(request, "/zotero/import", {
     key: "ATTACH01",
     library: "groups/1234",
   });

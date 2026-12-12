@@ -4,15 +4,15 @@ Pick who answers your questions using the agent controls at the bottom of the an
 
 | Mode | How it answers |
 | --- | --- |
-| **Current agent via skill** | An existing Codex or Claude Code chat running the Paperbraid skill polls for your question and posts the reply back. |
+| **Current agent via skill** | An existing Codex or Claude Code chat running the `braid` skill polls for your question and posts the reply back. |
 | **Codex CLI** | Paperbraid runs your signed-in `codex` CLI on demand. |
 | **Claude Code CLI** | Paperbraid runs your signed-in `claude` CLI on demand. |
 
 ## Use the current agent chat
 
-The Paperbraid skill teaches an existing chat how to pick up your questions and write answers back to the reader. Install it for both clients with `braid install-skill` (or pass `--target codex` / `--target claude`). Because the skill stores the path to your Paperbraid checkout, reinstall it if you move the folder—and start a fresh agent session if it doesn't show up right away.
+The `braid` skill teaches an existing chat how to pick up your questions and write answers back to the reader. Install it for both clients with `braid install-skill` (or pass `--target codex` / `--target claude`). The installer moves the previous Paperbraid skill to `braid` and saves a backup of the old instructions. Reinstall if you move the app. Start a fresh agent session to pick up the new name.
 
-In Codex, try: **“Use $paperbraid to open this PDF and answer the questions I submit in the reader.”** In Claude Code, run **/paperbraid** with the PDF path. Leave the reader on **Current agent via skill**, highlight something, type your question, and hit **Ask agent**. Replies pop up as soon as the sidecar updates.
+In Codex, try **“Use `$braid` to open this PDF and answer the questions I submit in the reader.”** In Claude Code, run `/braid` with the PDF path. Leave the reader on **Current agent via skill**, highlight something, type your question, and hit **Ask agent**. Replies pop up as soon as the sidecar updates.
 
 You can also drive the exact same loop from your terminal using the IDs printed by the CLI:
 
@@ -34,15 +34,17 @@ Up to two managed requests can run at once. Cancelling kills the process, and fa
 
 ## Bring papers into a chat
 
-From the reader or a group page, click **Use in Codex**, pick a paper or group under **Include**, and hit **Prepare context**. Paperbraid writes a local snapshot with page-numbered text, highlights, notes, all threads, and cropped region images (no model calls involved). Hit **Copy context prompt** and paste it into any Codex chat that can read local files.
+From the reader or an open folder, click **Use in Codex**, pick a paper or folder under **Include**, and hit **Prepare context**. Paperbraid writes a local snapshot with page-numbered text, highlights, notes, all threads, and cropped region images (no model calls involved). Hit **Copy context prompt** and paste it into any Codex chat that can read local files.
 
-In Claude Code, just ask the skill directly—for example, **/paperbraid Load the NSDI 2026 group and its annotations into this chat.** Or build a snapshot from the CLI (`context.md` for readable Markdown, `context.json` for structured data, and `images/` for crops):
+In Claude Code, try `/braid Load the NSDI 2026 folder and its annotations into this chat.`
+
+To prepare context from the terminal, use `braid folder list` to find the folder ID. Each snapshot contains `context.md` for reading, `context.json` for structured data, and `images/` for crops.
 
 ~~~sh
 braid context --paper PAPER_ID OTHER_PAPER_ID --out ./output/reading-context
-braid context --group GROUP_ID
+braid context --folder FOLDER_ID
 braid codex --context ./output/reading-context
-braid codex --group GROUP_ID --session CODEX_SESSION_ID
+braid codex --folder FOLDER_ID --session CODEX_SESSION_ID
 ~~~
 
 `context` prints the paths to read, and `codex` launches Codex with that bundle (or sends it to an existing CLI session via `--session`). If you add new annotations later, just regenerate the snapshot.

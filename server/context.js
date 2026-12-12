@@ -292,7 +292,7 @@ export async function buildContextBundle(
   paperIds = [...new Set(paperIds || [])];
   if (!paperIds.length)
     throw new AppError(
-      "Choose at least one paper, or a group containing papers.",
+      "Choose at least one paper or a folder containing papers.",
     );
   const dir = path.resolve(
     out || path.join(store.home, "contexts", randomUUID()),

@@ -3,7 +3,7 @@ import { watch } from "chokidar";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { createHash } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import packageInfo from "../package.json" with { type: "json" };
@@ -17,7 +17,8 @@ import { Citations } from "./citations.js";
 import { connectorRouter } from "./connector.js";
 import { isLocalUiRequest } from "./browser-access.js";
 import { AgentRunner } from "./agents.js";
-import { loadPaper } from "./pdf.js";
+import { loadPaper, titleFromPdf } from "./pdf.js";
+import { checkDuplicate, DuplicatePaperError, withImportLock } from "./imports.js";
 import { AppError } from "./schema.js";
 import {
   buildContextBundle,
@@ -33,6 +34,7 @@ export async function createApp({
   agentOptions = {},
   zoteroOptions = {},
   syncOptions = {},
+  connectorOptions = {},
 } = {}) {
   const store = await new Store({ home }).init();
   const groups = await new Groups(store).init();
@@ -106,7 +108,7 @@ export async function createApp({
     res.set("Referrer-Policy", "no-referrer");
     next();
   });
-  app.use("/api/connector", await connectorRouter(store, groups));
+  app.use("/api/connector", await connectorRouter(store, groups, connectorOptions));
   app.use("/api", (req, res, next) => {
     if (!isLocalUiRequest(req)) return next(new AppError("Cross-origin requests are not allowed.", 403));
     next();
@@ -132,19 +134,31 @@ export async function createApp({
           .basename(rawName)
           .replace(/[^\p{L}\p{N} ._()-]/gu, "_")
           .replace(/\.pdf$/i, "") || "paper";
-      const digest = createHash("sha256")
-        .update(req.body)
-        .digest("hex")
-        .slice(0, 12);
-      const dir = path.join(store.home, "papers");
-      await mkdir(dir, { recursive: true });
-      const destination = path.join(dir, `${filename}-${digest}.pdf`);
-      await writeFile(destination, req.body, { flag: "wx", mode: 0o600 }).catch(
-        (e) => {
-          if (e.code !== "EEXIST") throw e;
-        },
-      );
-      res.status(201).json(await store.openPaper(destination));
+      const sha256 = createHash("sha256").update(req.body).digest("hex");
+      const dir = path.join(await realpath(store.home), "papers");
+      const pdfPath = path.join(dir, `${filename}-${sha256.slice(0, 12)}.pdf`);
+      const title = await titleFromPdf(req.body, filename + ".pdf");
+      const doc = await withImportLock(store, async () => {
+        await checkDuplicate(store, { pdfPath, sha256, title }, req.get("X-Paperbraid-Confirmation"));
+        await mkdir(dir, { recursive: true });
+        let created = false;
+        try {
+          await writeFile(pdfPath, req.body, { flag: "wx", mode: 0o600 });
+          created = true;
+        } catch (error) {
+          if (error.code !== "EEXIST") throw error;
+          if (!(await readFile(pdfPath)).equals(req.body))
+            throw new AppError("The saved PDF has changed. Choose another filename.", 409);
+        }
+        try {
+          return await store.openPaper(pdfPath, { title });
+        } catch (error) {
+          if (created && !(await store.library()).some((entry) => entry.pdfPath === pdfPath))
+            await rm(pdfPath, { force: true });
+          throw error;
+        }
+      });
+      res.status(201).json(doc);
     },
   );
   app.use(express.json({ limit: "5mb" }));
@@ -153,12 +167,14 @@ export async function createApp({
     res.json({ name: "paperbraid", version: packageInfo.version, home: store.home }),
   );
   app.get("/api/library", async (req, res) =>
-    res.json({ papers: await store.library(), groups: await groups.list() }),
+    res.json({ papers: await store.librarySummaries(), groups: await groups.list() }),
   );
   app.post("/api/open", async (req, res) =>
     res
       .status(201)
-      .json(await store.openPaper(z.string().min(1).parse(req.body.path))),
+      .json(await store.openPaper(z.string().min(1).parse(req.body.path), {}, {
+        confirmation: req.get("X-Paperbraid-Confirmation"),
+      })),
   );
   app.get("/api/papers/:id", async (req, res) =>
     res.json(await store.detail(req.params.id)),
@@ -289,6 +305,13 @@ export async function createApp({
   app.patch("/api/groups/:id", async (req, res) =>
     res.json(await groups.save(req.params.id, req.body)),
   );
+  app.patch("/api/groups/:id/papers", async (req, res) => {
+    const { paperIds, add } = z.object({
+      paperIds: z.array(z.string().min(1)).min(1),
+      add: z.boolean(),
+    }).parse(req.body);
+    res.json(await groups.setMembership(req.params.id, paperIds, add));
+  });
   app.put("/api/groups/:id/papers/:paperId", async (req, res) =>
     res.json(await groups.membership(req.params.id, req.params.paperId, true)),
   );
@@ -320,6 +343,7 @@ export async function createApp({
       .object({
         planId: z.string(),
         confirmUpload: z.boolean().default(false),
+        commitMessage: z.string().optional(),
         resolutions: z
           .record(z.string(), z.enum(["local", "remote"]))
           .default({}),
@@ -362,7 +386,9 @@ export async function createApp({
       .parse(req.body);
     res
       .status(201)
-      .json(await zotero.import(store, input.key, input.library, input.source));
+      .json(await zotero.import(store, input.key, input.library, input.source, {
+        confirmation: req.get("X-Paperbraid-Confirmation"),
+      }));
   });
   app.get("/api/events", (req, res) => {
     res.set({
@@ -407,6 +433,7 @@ export async function createApp({
         ? 400
         : error.status || (error.code === "ENOENT" ? 404 : 500);
     res.status(status).json({
+      ...(error instanceof DuplicatePaperError && { duplicate: error.duplicate }),
       error:
         error instanceof z.ZodError
           ? error.issues

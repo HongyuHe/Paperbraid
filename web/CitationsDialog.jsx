@@ -3,14 +3,14 @@ import { Copy, Download } from "lucide-react";
 import { Modal } from "./Dialogs.jsx";
 import { send } from "./api.js";
 
-export default function CitationsDialog({ papers, groups, initialPapers = [], initialGroups = [], onClose }) {
+export default function CitationsDialog({ papers, folders, initialPapers = [], initialFolders = [], onClose }) {
   const [paperIds, setPaperIds] = useState(initialPapers);
-  const [groupIds, setGroupIds] = useState(initialGroups);
+  const [folderIds, setFolderIds] = useState(initialFolders);
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
-  const ids = new Set([...paperIds, ...groups.filter((g) => groupIds.includes(g.id)).flatMap((g) => g.paperIds)]);
+  const ids = new Set([...paperIds, ...folders.filter((g) => folderIds.includes(g.id)).flatMap((g) => g.paperIds)]);
   function toggle(id, selected, setter) {
     setter(selected.includes(id) ? selected.filter((value) => value !== id) : [...selected, id]);
     setResult(null);
@@ -20,14 +20,14 @@ export default function CitationsDialog({ papers, groups, initialPapers = [], in
     setBusy(true);
     setError("");
     setCopied(false);
-    try { setResult(await send("/citations", { paperIds, groupIds })); }
+    try { setResult(await send("/citations", { paperIds, groupIds: folderIds })); }
     catch (error) { setError(error.message); }
     finally { setBusy(false); }
   }
   return <Modal title="Export BibTeX" onClose={onClose} wide>
     <div className="citation-scope" aria-label="Citation selection">
-      {groups.length > 0 && <fieldset disabled={busy}><legend>Groups</legend>{groups.map((g) => <label className="citation-group-row" key={g.id}>
-        <input type="checkbox" checked={groupIds.includes(g.id)} onChange={() => toggle(g.id, groupIds, setGroupIds)} />
+      {folders.length > 0 && <fieldset disabled={busy}><legend>Folders</legend>{folders.map((g) => <label className="citation-folder-row" key={g.id}>
+        <input type="checkbox" checked={folderIds.includes(g.id)} onChange={() => toggle(g.id, folderIds, setFolderIds)} />
         <span>{g.name}</span> <small>({g.paperIds.length})</small>
       </label>)}</fieldset>}
       <fieldset disabled={busy}><legend>Individual papers</legend>{papers.map((p) => <label key={p.id}>

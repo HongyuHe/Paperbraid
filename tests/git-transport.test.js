@@ -67,7 +67,10 @@ test("real Git empty-repository round trip preserves PDFs, citations, annotation
   assert.equal(plan.head, null);
   assert.equal(plan.summary.upload, 3);
   assert.equal((await exec("git", ["--git-dir", remote, "ls-tree", "HEAD"], {}).catch(() => ({ stdout: "empty" }))).stdout, "empty");
-  await sync.apply({ planId: plan.id, confirmUpload: true });
+  const message = "Update reading group\n\nAdd notes on ‘résilience’ and $PATH.";
+  const result = await sync.apply({ planId: plan.id, confirmUpload: true, commitMessage: message });
+  const log = await exec("git", ["--git-dir", remote, "show", "-s", "--format=%B", result.commit]);
+  assert.equal(log.stdout, message + "\n\n");
   assert.equal((await sync.preview()).summary.unchanged, 3);
   const store = await new Store({ home: path.join(f.directory, "fresh-home") }).init();
   const groups = await new Groups(store).init();

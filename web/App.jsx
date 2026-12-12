@@ -16,7 +16,6 @@ import {
   ChevronsDownUp,
   ChevronsUpDown,
   Download,
-  FileText,
   Folder,
   FolderPlus,
   Cloud,
@@ -43,6 +42,7 @@ import PaperCollection from "./PaperCollection.jsx";
 import CitationsDialog from "./CitationsDialog.jsx";
 import ReaderMenu from "./ReaderMenu.jsx";
 import { paperMatchesQuery } from "../shared/library-search.js";
+import { DEFAULT_PAPER_SORT, PAPER_SORT_OPTIONS, sortPapers } from "../shared/library-sort.js";
 import { readPaperLocation } from "../shared/paper-links.js";
 import {
   annotationParts,
@@ -55,7 +55,9 @@ import Annotations, { Draft, ProviderSelect } from "./Annotations.jsx";
 import {
   ContextDialog,
   DeletePaperDialog,
-  GroupDialog,
+  DuplicatePaperDialog,
+  FolderDialog,
+  MembershipDialog,
   OpenDialog,
   OutlineDialog,
   SettingsDialog,
@@ -102,6 +104,18 @@ export default function App() {
       return {};
     }
   });
+  const [paperSort, setPaperSort] = useState(() => {
+    try {
+      const stored = localStorage.getItem("paperbraid-paper-sort");
+      if (Object.hasOwn(PAPER_SORT_OPTIONS, stored)) return stored;
+    } catch {}
+    return DEFAULT_PAPER_SORT;
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem("paperbraid-paper-sort", paperSort);
+    } catch {}
+  }, [paperSort]);
   const [uiTextSize, setUiTextSize] = useState(() => {
     try {
       const value = Number(localStorage.getItem("paperbraid-ui-text-size"));
@@ -118,12 +132,15 @@ export default function App() {
   if (!saved.current) saved.current = savedWorkspace();
   const [openTabs, setOpenTabs] = useState(saved.current.tabs);
   const views = useRef(new Map(Object.entries(saved.current.views)));
-  const tabsRef = useRef(openTabs);
+  const tabState = useRef({ tabs: openTabs, activeId: null });
   const persistenceTimer = useRef(null);
-  const [library, setLibrary] = useState({ papers: [], groups: [] });
+  const [library, setLibrary] = useState({ papers: [], folders: [] });
   const [paper, setPaper] = useState(null);
+  const [openingId, setOpeningId] = useState(null);
+  const switchingAfterClose = !!paper && !openTabs.some((t) => t.id === paper.document.id);
+  const activeTabId = switchingAfterClose ? openingId : paper?.document.id ?? null;
   const [index, setIndex] = useState(null);
-  const [groupId, setGroupId] = useState(null);
+  const [folderId, setFolderId] = useState(null);
   const [paperQuery, setPaperQuery] = useState("");
   const [outlineCollapsed, setOutlineCollapsed] = useState(() => {
     try {
@@ -137,11 +154,11 @@ export default function App() {
       localStorage.setItem("paperbraid-outline-collapsed", String(outlineCollapsed));
     } catch {}
   }, [outlineCollapsed]);
-  useEffect(() => setPaperQuery(""), [groupId]);
+  useEffect(() => setPaperQuery(""), [folderId]);
   const [tab, setTab] = useState("outline");
   const [sidebar, setSidebar] = useState(true);
   const [modal, setModal] = useState(null);
-  const [citationSelection, setCitationSelection] = useState([]);
+  const [selectedPaperIds, setSelectedPaperIds] = useState([]);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(false);
@@ -168,9 +185,10 @@ export default function App() {
   const [exportOpen, setExportOpen] = useState(false);
   const activePaper = useRef(null);
   const openSequence = useRef(0);
+  const librarySequence = useRef(0);
   const searchRef = useRef(null);
   const annotationScrollRef = useRef(null);
-  const group = library.groups.find((g) => g.id === groupId);
+  const folder = library.folders.find((g) => g.id === folderId);
   const activeAnnotation = paper?.annotations.find((a) => a.id === selected);
   const selectedSection = activeAnnotation &&
     annotationParts(activeAnnotation).find((part) => part.anchor.page === page)
@@ -188,10 +206,10 @@ export default function App() {
       .findLast((entry) => entry.level === topOutlineLevel)?.title;
   }
   const paperView =
-    paperViews[groupId || "$library"] === "list" ? "list" : "cards";
+    paperViews[folderId || "$library"] === "list" ? "list" : "cards";
   function changePaperView(view) {
     setPaperViews((previous) => {
-      const next = { ...previous, [groupId || "$library"]: view };
+      const next = { ...previous, [folderId || "$library"]: view };
       try {
         localStorage.setItem("paperbraid-paper-views", JSON.stringify(next));
       } catch {}
@@ -208,18 +226,17 @@ export default function App() {
     try {
       localStorage.setItem(
         "paperbraid-workspace",
-        JSON.stringify({
-          tabs: tabsRef.current,
-          activeId: activePaper.current,
-          views: positions,
-        }),
+        JSON.stringify({ ...tabState.current, views: positions }),
       );
     } catch {}
   }
+  useLayoutEffect(() => {
+    if (activeTabId) history.replaceState(null, "", `?paper=${activeTabId}`);
+  }, [activeTabId]);
   useEffect(() => {
-    tabsRef.current = openTabs;
+    tabState.current = { tabs: openTabs, activeId: activeTabId };
     persistWorkspace();
-  }, [openTabs, paper?.document.id]);
+  }, [openTabs, activeTabId]);
   useEffect(() => {
     if (!paper) return;
     const id = paper.document.id;
@@ -264,10 +281,14 @@ export default function App() {
     persistenceTimer.current = setTimeout(persistWorkspace, 150);
   }
   const refreshLibrary = useCallback(async () => {
-    const next = await api("/library");
-    setLibrary(next);
+    const sequence = ++librarySequence.current;
+    const { papers, groups: folders } = await api("/library");
+    if (sequence !== librarySequence.current) return;
+    setLibrary({ papers, folders });
+    const ids = new Set(papers.map((entry) => entry.id));
+    setSelectedPaperIds((selected) => selected.filter((id) => ids.has(id)));
     setOpenTabs((tabs) => tabs.map((tab) => {
-      const entry = next.papers.find((paper) => paper.id === tab.id);
+      const entry = papers.find((paper) => paper.id === tab.id);
       return entry && entry.title !== tab.title ? { ...tab, title: entry.title } : tab;
     }));
   }, []);
@@ -305,10 +326,10 @@ export default function App() {
     );
     source.onerror = () => setConnected(false);
     const params = new URLSearchParams(location.search);
-    const initial =
-      params.get("paper") || (!params.get("group") && saved.current.activeId);
+    const initialFolder = params.get("folder") || params.get("group");
+    const initial = params.get("paper") || (!initialFolder && saved.current.activeId);
     if (initial) openPaper(initial, readPaperLocation(params));
-    else if (params.get("group")) setGroupId(params.get("group"));
+    else if (initialFolder) home(initialFolder);
     return () => source.close();
   }, []);
   useEffect(() => {
@@ -410,7 +431,6 @@ export default function App() {
     setModal(null);
     setTab(view.tab || "outline");
     setJump({ ...position, stamp: performance.now() });
-    history.replaceState(null, "", `?paper=${doc.document.id}`);
     const result =
       cachedIndex || (await api(`/papers/${doc.document.id}/index`));
     if (sequence === openSequence.current) {
@@ -424,24 +444,34 @@ export default function App() {
       return;
     }
     const sequence = ++openSequence.current;
+    setOpeningId(id);
     setLoading(true);
     setError("");
     try {
       await adopt(await api(`/papers/${id}`), sequence, destination);
     } catch (e) {
-      if (sequence === openSequence.current) fail(e.message);
+      if (sequence !== openSequence.current) return;
+      if (activePaper.current && activePaper.current !== tabState.current.activeId) home();
+      fail(e.message);
     } finally {
-      if (sequence === openSequence.current) setLoading(false);
+      if (sequence === openSequence.current) {
+        setOpeningId(null);
+        setLoading(false);
+      }
     }
   }
   function closeTab(id) {
     const at = openTabs.findIndex((t) => t.id === id);
     const remaining = openTabs.filter((t) => t.id !== id);
     setOpenTabs(remaining);
-    if (activePaper.current === id) {
+    if (activeTabId === id) {
       const next = remaining[Math.min(at, remaining.length - 1)];
-      home();
       if (next) openPaper(next.id);
+      else home();
+    } else if (openingId === id) {
+      openSequence.current++;
+      setOpeningId(null);
+      setLoading(false);
     }
   }
   function forgetPaper(id, details) {
@@ -458,11 +488,9 @@ export default function App() {
         }
       } catch {}
     }
-    tabsRef.current = tabsRef.current.filter((tab) => tab.id !== id);
-    setOpenTabs(tabsRef.current);
+    setOpenTabs((tabs) => tabs.filter((tab) => tab.id !== id));
     views.current.delete(id);
-    if (activePaper.current === id) home();
-    persistWorkspace();
+    if (tabState.current.activeId === id) home();
   }
   async function deletePaper(entry, permanent) {
     const removed = await api(`/papers/${entry.id}`, {
@@ -476,44 +504,48 @@ export default function App() {
     );
     await refreshLibrary().catch((error) => fail(error.message));
   }
-  async function openPath(path) {
+  async function importPaper(route, input, confirmation) {
+    if (loading) return;
+    const sequence = ++openSequence.current;
     setLoading(true);
     setError("");
+    const isUpload = route === "/upload";
     try {
-      await adopt(await send("/open", { path }));
-    } catch (e) {
-      fail(e.message);
-    } finally {
-      setLoading(false);
-    }
-  }
-  async function upload(file) {
-    setLoading(true);
-    setError("");
-    try {
-      const response = await fetch("/api/upload", {
+      const doc = await api(route, {
         method: "POST",
         headers: {
-          "Content-Type": "application/pdf",
-          "X-Filename": encodeURIComponent(file.name),
+          ...(isUpload && {
+            "Content-Type": "application/pdf",
+            "X-Filename": encodeURIComponent(input.name),
+          }),
+          ...(confirmation && { "X-Paperbraid-Confirmation": confirmation }),
         },
-        body: file,
+        body: isUpload ? input : JSON.stringify(input),
       });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error);
-      await adopt(data);
-    } catch (e) {
-      fail(e.message);
+      await adopt(doc, sequence);
+    } catch (error) {
+      if (sequence !== openSequence.current) return;
+      if (error.duplicate) {
+        setModal({ type: "duplicate", duplicate: error.duplicate, route, input });
+      } else if (route === "/zotero/import" && !confirmation) {
+        throw error;
+      } else {
+        fail(error.message);
+      }
     } finally {
-      setLoading(false);
+      if (sequence === openSequence.current) setLoading(false);
     }
+  }
+  function upload(file) {
+    return importPaper("/upload", file);
   }
   function home(id = null) {
     activePaper.current = null;
     openSequence.current++;
+    setOpeningId(null);
     setPaper(null);
     setIndex(null);
-    setGroupId(id);
+    setFolderId(id);
     setDraft(null);
     setSelected(null);
     setTab("library");
@@ -521,7 +553,7 @@ export default function App() {
     history.replaceState(
       null,
       "",
-      id ? `?group=${encodeURIComponent(id)}` : "/",
+      id ? `?folder=${encodeURIComponent(id)}` : "/",
     );
   }
   async function mutate(action) {
@@ -654,7 +686,7 @@ export default function App() {
       });
       if (activePaper.current === paper.document.id) setSelected(null);
     });
-  async function saveGroup(id, body) {
+  async function saveFolder(id, body) {
     if (
       await mutate(() =>
         send(id ? `/groups/${id}` : "/groups", body, id ? "PATCH" : "POST"),
@@ -664,26 +696,26 @@ export default function App() {
       setModal(null);
     }
   }
-  async function membership(id, paperId, add) {
-    try {
-      await api(`/groups/${id}/papers/${paperId}`, {
-        method: add ? "PUT" : "DELETE",
-      });
-      await refreshLibrary();
-    } catch (e) {
-      fail(e.message);
-    }
+  function manageFolders(paperIds) {
+    setModal({ type: "membership", paperIds });
   }
-  async function deleteGroup(id) {
+  async function membership(id, paperIds, add) {
+    const updated = await send(`/groups/${id}/papers`, { paperIds, add }, "PATCH");
+    setLibrary((current) => ({
+      ...current,
+      folders: current.folders.map((folder) => folder.id === id ? updated : folder),
+    }));
+  }
+  async function deleteFolder(id) {
     if (
       !window.confirm(
-        "Delete this group? Its papers and annotations will be kept.",
+        "Delete this folder? Its papers and annotations will be kept.",
       )
     )
       return;
     if (await mutate(() => api(`/groups/${id}`, { method: "DELETE" }))) {
       await refreshLibrary();
-      if (groupId === id) setGroupId(null);
+      if (folderId === id) home();
       setModal(null);
     }
   }
@@ -694,16 +726,31 @@ export default function App() {
     if (activePaper.current === paperId) await refreshPaper(paperId);
     setModal(null);
   }
-  const collectionPapers = group
-    ? library.papers.filter((p) => group.paperIds.includes(p.id))
-    : library.papers;
-  const visiblePapers = collectionPapers.filter((paper) => paperMatchesQuery(paper, paperQuery, library.groups));
+  const collectionPapers = useMemo(
+    () => folder ? library.papers.filter((p) => folder.paperIds.includes(p.id)) : library.papers,
+    [folder, library.papers],
+  );
+  const visiblePapers = useMemo(
+    () => sortPapers(
+      collectionPapers.filter((paper) => paperMatchesQuery(paper, paperQuery, library.folders)),
+      paperSort,
+    ),
+    [collectionPapers, paperQuery, library.folders, paperSort],
+  );
+  const paperCount = collectionPapers.length;
+  function selectVisiblePapers(checked) {
+    const visibleIds = new Set(visiblePapers.map((entry) => entry.id));
+    setSelectedPaperIds((selected) => checked
+      ? [...new Set([...selected, ...visibleIds])]
+      : selected.filter((id) => !visibleIds.has(id)),
+    );
+  }
   const isRunning = paper?.requests.some((r) =>
     ["queued", "running"].includes(r.status),
   );
-  const paperGroupCount = paper
-    ? library.groups.filter((group) =>
-        group.paperIds.includes(paper.document.id),
+  const paperFolderCount = paper
+    ? library.folders.filter((folder) =>
+        folder.paperIds.includes(paper.document.id),
       ).length
     : 0;
   return (
@@ -740,23 +787,6 @@ export default function App() {
             Paperbraid<span className="brand-dot">.</span>
           </span>
         </button>
-        <div className="header-breadcrumb">
-          <span>Personal library</span>
-          {paper && (
-            <>
-              <ChevronRight size={12} />
-              <strong title={paper.document.title}>
-                {paper.document.title}
-              </strong>
-            </>
-          )}
-          {!paper && group && (
-            <>
-              <ChevronRight size={12} />
-              <strong>{group.name}</strong>
-            </>
-          )}
-        </div>
         <div className="header-actions">
           <button
             className="button secondary small"
@@ -798,15 +828,14 @@ export default function App() {
           {openTabs.map((t) => (
             <div
               key={t.id}
-              className={`paper-tab ${paper?.document.id === t.id ? "active" : ""}`}
+              className={`paper-tab ${activeTabId === t.id ? "active" : ""}`}
             >
               <button
                 role="tab"
-                aria-selected={paper?.document.id === t.id}
+                aria-selected={activeTabId === t.id}
                 title={t.title}
                 onClick={() => openPaper(t.id)}
               >
-                <FileText size={14} />
                 <span>{t.title}</span>
               </button>
               <button
@@ -841,40 +870,36 @@ export default function App() {
           Connection lost. Your saved annotations are on disk. Reconnecting…
         </div>
       )}
-      <div className="app-body">
+      <div className="app-body" inert={switchingAfterClose} aria-busy={switchingAfterClose}>
         {sidebar && (
           <aside className="left-sidebar">
-            <div className="sidebar-tabs">
-              {paper ? (
-                <>
-                  <button
-                    className={tab === "outline" ? "active" : ""}
-                    onClick={() => setTab("outline")}
-                  >
-                    <List size={14} /> Outline
-                  </button>
-                  <button
-                    className={tab === "search" ? "active" : ""}
-                    onClick={() => {
-                      setTab("search");
-                      setTimeout(() => searchRef.current?.focus(), 20);
-                    }}
-                  >
-                    <Search size={14} /> Search
-                  </button>
-                  <button
-                    className={tab === "library" ? "active" : ""}
-                    aria-label="Library sidebar"
-                    title="Library"
-                    onClick={() => setTab("library")}
-                  >
-                    <Library size={14} />
-                  </button>
-                </>
-              ) : (
-                <span className="sidebar-label">Workspace</span>
-              )}
-            </div>
+            {paper && (
+              <div className="sidebar-tabs">
+                <button
+                  className={tab === "outline" ? "active" : ""}
+                  onClick={() => setTab("outline")}
+                >
+                  <List size={14} /> Outline
+                </button>
+                <button
+                  className={tab === "search" ? "active" : ""}
+                  onClick={() => {
+                    setTab("search");
+                    setTimeout(() => searchRef.current?.focus(), 20);
+                  }}
+                >
+                  <Search size={14} /> Search
+                </button>
+                <button
+                  className={tab === "library" ? "active" : ""}
+                  aria-label="Library sidebar"
+                  title="Library"
+                  onClick={() => setTab("library")}
+                >
+                  <Library size={14} />
+                </button>
+              </div>
+            )}
             {paper && tab === "outline" ? (
               <div className="outline-pane">
                 <div className="sidebar-section-label">
@@ -1002,7 +1027,7 @@ export default function App() {
             ) : (
               <div className="library-sidebar">
                 <button
-                  className={`library-nav ${!groupId ? "active" : ""}`}
+                  className={`library-nav ${!folderId ? "active" : ""}`}
                   onClick={() => home()}
                 >
                   <Library size={16} />
@@ -1010,19 +1035,19 @@ export default function App() {
                   <small>{library.papers.length}</small>
                 </button>
                 <div className="sidebar-section-label">
-                  <span>Groups</span>
+                  <span>Folders</span>
                   <button
                     className="icon-button"
-                    title="Create group"
-                    onClick={() => setModal({ type: "group" })}
+                    title="Create folder"
+                    onClick={() => setModal({ type: "folder" })}
                   >
                     <Plus size={15} />
                   </button>
                 </div>
-                {library.groups.map((g) => (
+                {library.folders.map((g) => (
                   <button
                     key={g.id}
-                    className={`library-nav ${g.id === groupId ? "active" : ""}`}
+                    className={`library-nav ${g.id === folderId ? "active" : ""}`}
                     onClick={() => home(g.id)}
                   >
                     <Folder size={15} />
@@ -1030,8 +1055,8 @@ export default function App() {
                     <small>{g.paperIds.length}</small>
                   </button>
                 ))}
-                {!library.groups.length && (
-                  <p className="sidebar-description">No groups</p>
+                {!library.folders.length && (
+                  <p className="sidebar-description">No folders</p>
                 )}
                 <div className="sidebar-section-label">
                   <span>Recently opened</span>
@@ -1044,7 +1069,6 @@ export default function App() {
                       title={p.title}
                       onClick={() => openPaper(p.id)}
                     >
-                      <FileText size={14} />
                       <span>{p.title}</span>
                     </button>
                   ))}
@@ -1060,14 +1084,14 @@ export default function App() {
             )}
             {paper && (
               <button
-                className="text-button paper-groups-button"
-                title="Manage groups for this paper"
+                className="text-button paper-folders-button"
+                title="Manage folders for this paper"
                 aria-haspopup="dialog"
-                onClick={() => setModal({ type: "membership" })}
+                onClick={() => manageFolders([paper.document.id])}
               >
-                <FolderPlus size={14} aria-hidden="true" /> Groups
-                {paperGroupCount > 0 && (
-                  <span className="count-badge">{paperGroupCount}</span>
+                <FolderPlus size={14} aria-hidden="true" /> Folders
+                {paperFolderCount > 0 && (
+                  <span className="count-badge">{paperFolderCount}</span>
                 )}
               </button>
             )}
@@ -1235,16 +1259,22 @@ export default function App() {
             <div className="library-main">
               <div className="library-heading">
                 <div>
-                  <h1>{group ? group.name : "Library"}</h1>
-                  {group?.description && <p>{group.description}</p>}
+                  <div className="library-title">
+                    <h1>{folder ? folder.name : "Library"}</h1>
+                    <span className="library-paper-count" role="status">
+                      {paperQuery.trim() ? `${visiblePapers.length} of ` : ""}
+                      {paperCount} {paperCount === 1 ? "paper" : "papers"}
+                    </span>
+                  </div>
+                  {folder?.description && <p>{folder.description}</p>}
                 </div>
-                {group && (
-                  <div className="group-heading-actions">
+                {folder && (
+                  <div className="folder-heading-actions">
                     <button
                       className="button secondary"
-                      onClick={() => setModal({ type: "group", group })}
+                      onClick={() => setModal({ type: "folder", folder })}
                     >
-                      <Pencil size={14} /> Edit group
+                      <Pencil size={14} /> Edit folder
                     </button>
                     <button
                       className="button primary"
@@ -1295,17 +1325,21 @@ export default function App() {
                       <Search size={16} aria-hidden="true" />
                       <input
                         type="search"
-                        aria-label={group ? `Search papers in ${group.name}` : "Search all papers"}
-                        placeholder={group ? "Search this group" : "Search all papers"}
+                        aria-label={folder ? `Search papers in ${folder.name}` : "Search all papers"}
+                        placeholder={folder ? "Search this folder" : "Search all papers"}
                         value={paperQuery}
                         onChange={(event) => setPaperQuery(event.target.value)}
                       />
                     </div>
-                    <span>
-                      {visiblePapers.length}{" "}
-                      {visiblePapers.length === 1 ? "paper" : "papers"}
-                    </span>
                     <div className="library-view-actions">
+                      <div className="library-sort">
+                        <label htmlFor="paper-sort">Sort by</label>
+                        <select id="paper-sort" value={paperSort} onChange={(event) => setPaperSort(event.target.value)}>
+                          {Object.entries(PAPER_SORT_OPTIONS).map(([value, label]) => (
+                            <option key={value} value={value}>{label}</option>
+                          ))}
+                        </select>
+                      </div>
                       <div
                         className="paper-view-toggle"
                         role="group"
@@ -1328,10 +1362,10 @@ export default function App() {
                           List
                         </button>
                       </div>
-                      {group && (
+                      {folder && (
                         <button
                           className="text-button"
-                          onClick={() => setModal({ type: "group", group })}
+                          onClick={() => setModal({ type: "folder", folder })}
                         >
                           <Plus size={14} /> Add papers
                         </button>
@@ -1339,37 +1373,69 @@ export default function App() {
                     </div>
                   </div>
                   <div className="library-citation-actions">
-                    <label><input type="checkbox" aria-label="Select all visible papers" checked={visiblePapers.length > 0 && visiblePapers.every((p) => citationSelection.includes(p.id))} onChange={(event) => setCitationSelection(event.target.checked ? [...new Set([...citationSelection, ...visiblePapers.map((p) => p.id)])] : citationSelection.filter((id) => !visiblePapers.some((p) => p.id === id)))} />Select visible</label>
-                    <span>{citationSelection.filter((id) => library.papers.some((p) => p.id === id)).length} selected</span>
-                    {citationSelection.length > 0 && <button className="text-button" onClick={() => setCitationSelection([])}>Clear</button>}
-                    <button className="button secondary" onClick={() => setModal({ type: "citations", paperIds: citationSelection.filter((id) => library.papers.some((p) => p.id === id)), groupIds: !citationSelection.length && group ? [group.id] : [] })}>Export BibTeX</button>
+                    <label>
+                      <input
+                        type="checkbox"
+                        aria-label="Select all visible papers"
+                        checked={visiblePapers.length > 0 && visiblePapers.every((p) => selectedPaperIds.includes(p.id))}
+                        onChange={(event) => selectVisiblePapers(event.target.checked)}
+                      />
+                      Select visible
+                    </label>
+                    <span>{selectedPaperIds.length} selected</span>
+                    {selectedPaperIds.length > 0 && (
+                      <button className="text-button" onClick={() => setSelectedPaperIds([])}>Clear</button>
+                    )}
+                    <div className="library-bulk-actions">
+                      {selectedPaperIds.length > 0 && (
+                        <button
+                          className="button secondary"
+                          aria-haspopup="dialog"
+                          onClick={() => manageFolders(selectedPaperIds)}
+                        >
+                          <FolderPlus size={15} /> Manage folders
+                        </button>
+                      )}
+                      <button
+                        className="button secondary"
+                        onClick={() => setModal({
+                          type: "citations",
+                          paperIds: selectedPaperIds,
+                          folderIds: !selectedPaperIds.length && folder ? [folder.id] : [],
+                        })}
+                      >
+                        Export BibTeX
+                      </button>
+                    </div>
                   </div>
                   <PaperCollection
                     papers={visiblePapers}
-                    groups={library.groups}
+                    folders={library.folders}
                     view={paperView}
+                    sort={paperSort}
                     onOpen={openPaper}
                     onRename={(paper) => setModal({ type: "rename-paper", paper })}
-                    selected={citationSelection}
-                    onSelect={(id) => setCitationSelection((ids) => ids.includes(id) ? ids.filter((value) => value !== id) : [...ids, id])}
+                    selected={selectedPaperIds}
+                    onSelect={(id) => setSelectedPaperIds((ids) => ids.includes(id) ? ids.filter((value) => value !== id) : [...ids, id])}
+                    onManageFolders={manageFolders}
                     onCite={(paper) => setModal({ type: "citations", paperIds: [paper.id] })}
                     onDelete={(paper) =>
                       setModal({ type: "delete-paper", paper })
                     }
                   />
                   {paperQuery.trim() && !visiblePapers.length && (
-                    <div className="empty-group">
+                    <div className="empty-folder">
                       <h3>No matching papers</h3>
                       <button className="text-button" onClick={() => setPaperQuery("")}>Clear search</button>
                     </div>
                   )}
-                  {group && !collectionPapers.length && !paperQuery.trim() && (
-                    <div className="empty-group">
+                  {folder && !collectionPapers.length && !paperQuery.trim() && (
+                    <div className="empty-folder">
                       <FolderPlus size={28} />
-                      <h3>No papers in this group</h3>
+                      <h3>No papers in this folder</h3>
                       <button
                         className="button secondary"
-                        onClick={() => setModal({ type: "group", group })}
+                        onClick={() => setModal({ type: "folder", folder })}
                       >
                         Add papers
                       </button>
@@ -1526,7 +1592,7 @@ export default function App() {
           </button>
         </div>
       )}
-      {modal?.type === "citations" && <CitationsDialog papers={library.papers} groups={library.groups} initialPapers={modal.paperIds} initialGroups={modal.groupIds} onClose={() => setModal(null)} />}
+      {modal?.type === "citations" && <CitationsDialog papers={library.papers} folders={library.folders} initialPapers={modal.paperIds} initialFolders={modal.folderIds} onClose={() => setModal(null)} />}
       {modal?.type === "settings" && (
         <SettingsDialog
           theme={theme}
@@ -1562,7 +1628,7 @@ export default function App() {
       {modal?.type === "open" && (
         <OpenDialog
           onClose={() => setModal(null)}
-          onOpen={openPath}
+          onOpen={(path) => importPaper("/open", { path })}
           onUpload={upload}
           loading={loading}
         />
@@ -1570,20 +1636,40 @@ export default function App() {
       {modal?.type === "zotero" && (
         <ZoteroDialog
           onClose={() => setModal(null)}
-          onImported={adopt}
-          onError={fail}
+          onImport={(input) => importPaper("/zotero/import", input)}
         />
       )}
-      {(modal?.type === "group" || modal?.type === "membership") && (
-        <GroupDialog
-          group={modal.group}
-          paper={modal.type === "membership" ? paper : null}
-          papers={library.papers}
-          groups={library.groups}
+      {modal?.type === "duplicate" && (
+        <DuplicatePaperDialog
+          duplicate={modal.duplicate}
+          zotero={modal.route === "/zotero/import"}
+          loading={loading}
           onClose={() => setModal(null)}
-          onSave={saveGroup}
+          onOpen={() => {
+            setModal(null);
+            openPaper(modal.duplicate.paperId);
+          }}
+          onConfirm={() => importPaper(modal.route, modal.input, modal.duplicate.confirmation)}
+        />
+      )}
+      {modal?.type === "membership" && (
+        <MembershipDialog
+          paperIds={modal.paperIds}
+          paperTitle={library.papers.find((p) => p.id === modal.paperIds[0])?.title}
+          folders={library.folders}
+          onClose={() => setModal(null)}
           onMembership={membership}
-          onDelete={deleteGroup}
+          onNewFolder={() => setModal({ type: "folder", paperIds: modal.paperIds })}
+        />
+      )}
+      {modal?.type === "folder" && (
+        <FolderDialog
+          folder={modal.folder}
+          initialPaperIds={modal.paperIds}
+          papers={library.papers}
+          onClose={() => setModal(null)}
+          onSave={saveFolder}
+          onDelete={deleteFolder}
         />
       )}
       {modal?.type === "outline" && paper && (
@@ -1607,8 +1693,8 @@ export default function App() {
       {modal?.type === "context" && (
         <ContextDialog
           paper={paper}
-          group={group}
-          groups={library.groups}
+          folder={folder}
+          folders={library.folders}
           onClose={() => setModal(null)}
           onError={fail}
         />

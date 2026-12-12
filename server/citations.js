@@ -10,6 +10,7 @@ export const bibliographySchema = z.object({
   typeSource: z.enum(["metadata", "fallback"]).optional(),
   authors: z.array(z.object({ given: text, family: text, literal: text })).max(500).default([]),
   year: z.string().regex(/^(?:\d{4})?$/).default(""),
+  publicationDate: z.string().trim().max(3000).optional(),
   type: z.enum(["article", "inproceedings", "book", "phdthesis", "misc"]).default("misc"),
   journal: text, booktitle: text, volume: text, number: text, pages: text,
   publisher: text, doi: text, url: text, eprint: text,
@@ -21,6 +22,7 @@ export function zoteroBibliography(data) {
     authors: (data.creators || []).filter((c) => !c.creatorType || c.creatorType === "author")
       .map((c) => ({ given: c.firstName || "", family: c.lastName || "", literal: c.name || "" })),
     year: data.date?.match(/\b(?:19|20)\d{2}\b/)?.[0] || "",
+    ...(data.date ? { publicationDate: data.date } : {}),
     type: ({ journalArticle: "article", conferencePaper: "inproceedings", book: "book", thesis: "phdthesis" })[data.itemType] || "misc",
     journal: data.publicationTitle || "", booktitle: data.proceedingsTitle || data.conferenceName || "",
     volume: data.volume || "", number: data.issue || "", pages: data.pages || "",

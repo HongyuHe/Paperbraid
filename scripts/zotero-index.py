@@ -30,9 +30,11 @@ try:
     for item_id, key, library_id, parent_id, parent_key, filename in connection.execute("SELECT i.itemID,i.key,i.libraryID,a.parentItemID,p.key,a.path FROM items i JOIN itemAttachments a ON a.itemID=i.itemID LEFT JOIN items p ON p.itemID=a.parentItemID WHERE (a.contentType='application/pdf' OR lower(a.path) LIKE '%.pdf') AND i.itemID NOT IN (SELECT itemID FROM deletedItems) AND (a.parentItemID IS NULL OR a.parentItemID NOT IN (SELECT itemID FROM deletedItems))"):
         meta = fields.get(parent_id or item_id, {})
         authors = creators.get(parent_id or item_id, [])
-        year = re.search(r'\b(?:19|20)\d{2}\b', meta.get('date', ''))
+        publication_date = meta.get('date', '')
+        year = re.search(r'\b(?:19|20)\d{2}\b', publication_date)
         bibliography = {
             'title': meta.get('title', ''), 'authors': authors, 'year': year.group(0) if year else '',
+            'publicationDate': publication_date,
             'type': {'journalArticle': 'article', 'conferencePaper': 'inproceedings', 'book': 'book', 'thesis': 'phdthesis'}.get(item_types.get(parent_id or item_id), 'misc'),
             'journal': meta.get('publicationTitle', ''), 'booktitle': meta.get('proceedingsTitle', meta.get('conferenceName', '')),
             'volume': meta.get('volume', ''), 'number': meta.get('issue', ''), 'pages': meta.get('pages', ''),

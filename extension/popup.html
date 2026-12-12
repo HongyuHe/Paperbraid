@@ -10,6 +10,14 @@
   <header><img src="icon.png" alt=""><h1>Paperbraid</h1></header>
   <p id="status" role="status" aria-live="polite">Saving paper…</p>
   <p id="paper-title" hidden></p>
+  <div id="duplicate" hidden>
+    <p id="duplicate-detail" class="hint"></p>
+    <a id="open-existing" target="_blank" rel="noopener">Open existing</a>
+    <div class="duplicate-actions">
+      <button id="cancel-import" type="button">Cancel</button>
+      <button id="confirm-import" type="button">Import anyway</button>
+    </div>
+  </div>
   <div id="choices" hidden>
     <label for="candidate">Paper to save</label>
     <select id="candidate"></select>
@@ -18,8 +26,8 @@
   <button id="allow" type="button" hidden></button>
   <button id="retry" type="button" hidden>Try again</button>
   <div id="saved" hidden>
-    <label for="group">Save to</label>
-    <select id="group" title="Use this destination for the next paper too"></select>
+    <label for="folder">Save to</label>
+    <select id="folder" title="Remember this folder for the next paper"></select>
     <a id="open-paper" target="_blank" rel="noopener">Open in Paperbraid</a>
   </div>
   <details id="settings">

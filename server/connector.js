@@ -2,12 +2,13 @@ import express from "express";
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import lockfile from "proper-lockfile";
 import { z } from "zod";
 import { bibliographySchema } from "./citations.js";
 import { AppError } from "./schema.js";
-import { loadPaper } from "./pdf.js";
+import { loadPaper, titleFromPdf } from "./pdf.js";
+import { checkDuplicate, withImportLock } from "./imports.js";
 import { isLocalUiRequest } from "./browser-access.js";
+import { fetchFigsharePaper } from "./figshare.js";
 
 const MAX_PDF = 100 * 1024 * 1024;
 const webUrl = z.string().max(4000).url().refine((value) => /^https?:\/\//i.test(value));
@@ -17,8 +18,13 @@ const importSchema = z.object({
   pdfUrl: webUrl,
   groupId: z.string().uuid().optional(),
 }).strict();
+const figshareSchema = z.object({
+  sourceUrl: webUrl,
+  pdfUrl: webUrl.optional(),
+  groupId: z.string().uuid().optional(),
+}).strict();
 
-export async function connectorRouter(store, groups) {
+export async function connectorRouter(store, groups, { figshareFetch = fetch } = {}) {
   const keyFile = path.join(store.home, "connector-key");
   await writeFile(keyFile, randomBytes(32).toString("hex"), { mode: 0o600, flag: "wx" }).catch((error) => {
     if (error.code !== "EEXIST") throw error;
@@ -39,7 +45,7 @@ export async function connectorRouter(store, groups) {
       res.set("Access-Control-Allow-Origin", origin);
       res.set("Vary", "Origin");
       res.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-      res.set("Access-Control-Allow-Headers", "Authorization, Content-Type");
+      res.set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Paperbraid-Confirmation");
       if (req.method === "OPTIONS") return res.sendStatus(204);
     }
     const supplied = Buffer.from((req.get("authorization") || "").replace(/^Bearer /, ""));
@@ -69,38 +75,47 @@ export async function connectorRouter(store, groups) {
     try { metadata = importSchema.parse(JSON.parse(form.get("metadata"))); }
     catch { throw new AppError("The citation metadata is invalid."); }
     if (metadata.groupId) await groups.get(metadata.groupId);
-    const bytes = Buffer.from(await file.arrayBuffer());
+    const result = await importPdf(Buffer.from(await file.arrayBuffer()), metadata, req.get("X-Paperbraid-Confirmation"));
+    res.status(result.reused ? 200 : 201).json(result);
+  });
+  router.post("/figshare", express.json({ limit: "16kb" }), async (req, res) => {
+    const { sourceUrl, pdfUrl, groupId } = figshareSchema.parse(req.body);
+    if (groupId) await groups.get(groupId);
+    const paper = await fetchFigsharePaper(sourceUrl, pdfUrl, MAX_PDF, figshareFetch);
+    if (paper.state) return res.json(paper);
+    const metadata = importSchema.parse({ sourceUrl, pdfUrl: paper.pdfUrl, bibliography: paper.bibliography, groupId });
+    const result = await importPdf(paper.bytes, metadata, req.get("X-Paperbraid-Confirmation"));
+    res.status(result.reused ? 200 : 201).json(result);
+  });
+
+  async function importPdf(bytes, metadata, confirmation) {
     if (!bytes.subarray(0, 1024).includes(Buffer.from("%PDF-")))
       throw new AppError("The site returned a page instead of a PDF. Open an accessible PDF and try again.");
     const digest = createHash("sha256").update(bytes).digest("hex");
-    const release = await lockfile.lock(path.join(store.home, "connector-import"), {
-      realpath: false, retries: { retries: 100, minTimeout: 50, maxTimeout: 200 },
-    });
-    try {
+    const citation = metadata.bibliography;
+    const title = citation.title && citation.titleSource !== "fallback"
+      ? citation.title
+      : await titleFromPdf(bytes, citation.title);
+    return withImportLock(store, async () => {
+      const { identical: entry, skipped } = await checkDuplicate(
+        store, { ...metadata, sha256: digest, title }, confirmation,
+      );
       let document;
       let restored = false;
-      let skipped = 0;
-      for (const entry of await store.library()) {
-        let candidate;
-        try {
-          candidate = await store.read(entry.id);
-          if (candidate.document.id !== entry.id) { skipped++; continue; }
-        } catch { skipped++; continue; }
-        if (candidate.document.sha256 !== digest) continue;
+      if (entry) {
         try { document = await store.verifySource(entry.id); }
         catch (error) {
           if (error.code !== "ENOENT")
-            throw new AppError(`The existing copy of “${candidate.document.title}” has changed or cannot be read. Restore its original PDF before re-importing; its annotations have been preserved.`, 409);
+            throw new AppError(`The existing copy of “${entry.title}” has changed or cannot be read. Restore its original PDF before re-importing; its annotations have been preserved.`, 409);
           try {
             try { await writeFile(entry.pdfPath, bytes, { flag: "wx", mode: 0o600 }); restored = true; }
             catch (writeError) { if (writeError.code !== "EEXIST") throw writeError; }
             document = await store.verifySource(entry.id);
           } catch {
-            throw new AppError(`The existing copy of “${candidate.document.title}” is unavailable and could not be restored. Reopen its original PDF with its sidecar in Paperbraid, then retry. Existing files and annotations have been preserved.`, 409);
+            throw new AppError(`The existing copy of “${entry.title}” is unavailable and could not be restored. Reopen its original PDF with its sidecar in Paperbraid, then retry. Existing files and annotations have been preserved.`, 409);
           }
         }
         await loadPaper(entry.pdfPath);
-        break;
       }
       const reused = Boolean(document);
       if (!document) {
@@ -118,7 +133,7 @@ export async function connectorRouter(store, groups) {
           throw new AppError("This file is not a readable PDF. Download it in Chrome and try again.");
         }
         document = await store.openPaper(destination, {
-          title: metadata.bibliography.title || undefined,
+          title: title || undefined,
           bibliography: metadata.bibliography,
         });
       }
@@ -143,8 +158,8 @@ export async function connectorRouter(store, groups) {
         doc.document.webSource ||= { url: metadata.sourceUrl, pdfUrl: metadata.pdfUrl };
       });
       if (metadata.groupId) await groups.membership(metadata.groupId, id, true);
-      res.status(reused ? 200 : 201).json({ paperId: id, title: document.document.title, reused, restored, skipped, url: `/?paper=${id}` });
-    } finally { await release(); }
-  });
+      return { paperId: id, title: document.document.title, reused, restored, skipped, url: `/?paper=${id}` };
+    });
+  }
   return router;
 }

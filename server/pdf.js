@@ -11,77 +11,102 @@ const require = createRequire(import.meta.url);
 const pdfRoot = path.dirname(require.resolve("pdfjs-dist/package.json"));
 const cache = new Map();
 
+function openPdf(bytes) {
+  if (!bytes.subarray(0, 1024).includes(Buffer.from("%PDF-")))
+    throw new AppError("The selected file is not a PDF.");
+  return pdfjs.getDocument({
+    data: new Uint8Array(bytes),
+    isEvalSupported: false,
+    fontExtraProperties: true,
+    standardFontDataUrl: `${pdfRoot}/standard_fonts/`,
+    cMapUrl: `${pdfRoot}/cmaps/`,
+    cMapPacked: true,
+    wasmUrl: `${pdfRoot}/wasm/`,
+    iccUrl: `${pdfRoot}/iccs/`,
+    useSystemFonts: true,
+  }).promise;
+}
+
+async function readPage(pdf, n) {
+  const page = await pdf.getPage(n);
+  const viewport = page.getViewport({ scale: 1 });
+  const content = await page.getTextContent();
+  await page.getOperatorList();
+  const items = content.items
+    .filter((item) => "str" in item && item.str.trim())
+    .map((item) => {
+      const tx = pdfjs.Util.transform(viewport.transform, item.transform);
+      const height = Math.hypot(tx[2], tx[3]) || item.height;
+      const style = content.styles[item.fontName];
+      const ascent = (style?.ascent ?? 0.8) * height;
+      let font;
+      try {
+        font = page.commonObjs.get(item.fontName);
+      } catch {}
+      return {
+        text: item.str,
+        font: height,
+        bold:
+          !!font?.bold ||
+          /bold|black|heavy|cmbx|nimbusromno9l-medi/i.test(
+            (font?.name || "") +
+              " " +
+              item.fontName +
+              " " +
+              (style?.fontFamily || ""),
+          ),
+        rect: {
+          x: tx[4] / viewport.width,
+          y: (tx[5] - ascent) / viewport.height,
+          width: Math.abs(item.width) / viewport.width,
+          height: height / viewport.height,
+        },
+      };
+    });
+  const lines = makeLines(items, viewport);
+  const paragraphs = makeParagraphs(lines);
+  return {
+    number: n,
+    width: viewport.width,
+    height: viewport.height,
+    rotation: viewport.rotation,
+    items,
+    lines,
+    paragraphs,
+    text: paragraphs.map((p) => p.text).join("\n\n"),
+  };
+}
+
+function firstPageTitle(page, filename) {
+  const first = page.paragraphs[0];
+  return first?.text.length < 250 && first.rect.y < 0.18
+    ? first.text
+    : path.basename(filename, path.extname(filename));
+}
+
+export async function titleFromPdf(bytes, filename) {
+  let pdf;
+  try {
+    pdf = await openPdf(bytes);
+    const metadata = await pdf.getMetadata().catch(() => ({}));
+    return metadata.info?.Title?.trim() || firstPageTitle(await readPage(pdf, 1), filename);
+  } catch {
+    throw new AppError("This file is not a readable PDF.");
+  } finally {
+    await pdf?.loadingTask.destroy();
+  }
+}
+
 export async function loadPaper(file) {
   const info = await stat(file);
   const stamp = `${info.mtimeMs}:${info.size}:${info.ino}`;
   const cached = cache.get(file);
   if (cached?.stamp === stamp) return cached.promise;
-  if (cached) cached.promise.then((p) => p.pdf.destroy()).catch(() => {});
+  if (cached) cached.promise.then((p) => p.pdf.loadingTask.destroy()).catch(() => {});
   const loading = (async () => {
-    const bytes = await readFile(file);
-    if (!bytes.subarray(0, 1024).includes(Buffer.from("%PDF-")))
-      throw new AppError("The selected file is not a PDF.");
-    const pdf = await pdfjs.getDocument({
-      data: new Uint8Array(bytes),
-      isEvalSupported: false,
-      fontExtraProperties: true,
-      standardFontDataUrl: `${pdfRoot}/standard_fonts/`,
-      cMapUrl: `${pdfRoot}/cmaps/`,
-      cMapPacked: true,
-      wasmUrl: `${pdfRoot}/wasm/`,
-      iccUrl: `${pdfRoot}/iccs/`,
-      useSystemFonts: true,
-    }).promise;
+    const pdf = await openPdf(await readFile(file));
     const pages = [];
-    for (let n = 1; n <= pdf.numPages; n++) {
-      const page = await pdf.getPage(n);
-      const viewport = page.getViewport({ scale: 1 });
-      const content = await page.getTextContent();
-      await page.getOperatorList();
-      const items = content.items
-        .filter((item) => "str" in item && item.str.trim())
-        .map((item) => {
-          const tx = pdfjs.Util.transform(viewport.transform, item.transform);
-          const height = Math.hypot(tx[2], tx[3]) || item.height;
-          const style = content.styles[item.fontName];
-          const ascent = (style?.ascent ?? 0.8) * height;
-          let font;
-          try {
-            font = page.commonObjs.get(item.fontName);
-          } catch {}
-          return {
-            text: item.str,
-            font: height,
-            bold:
-              !!font?.bold ||
-              /bold|black|heavy|cmbx|nimbusromno9l-medi/i.test(
-                (font?.name || "") +
-                  " " +
-                  item.fontName +
-                  " " +
-                  (style?.fontFamily || ""),
-              ),
-            rect: {
-              x: tx[4] / viewport.width,
-              y: (tx[5] - ascent) / viewport.height,
-              width: Math.abs(item.width) / viewport.width,
-              height: height / viewport.height,
-            },
-          };
-        });
-      const lines = makeLines(items, viewport);
-      const paragraphs = makeParagraphs(lines);
-      pages.push({
-        number: n,
-        width: viewport.width,
-        height: viewport.height,
-        rotation: viewport.rotation,
-        items,
-        lines,
-        paragraphs,
-        text: paragraphs.map((p) => p.text).join("\n\n"),
-      });
-    }
+    for (let n = 1; n <= pdf.numPages; n++) pages.push(await readPage(pdf, n));
     const metadata = await pdf.getMetadata().catch(() => ({}));
     const nativeOutline = [];
     async function visit(nodes, level = 1) {
@@ -183,12 +208,7 @@ export async function loadPaper(file) {
       pdf,
       pages,
       outline,
-      title:
-        metadata.info?.Title?.trim() ||
-        (pages[0].paragraphs[0]?.text.length < 250 &&
-        pages[0].paragraphs[0]?.rect.y < 0.18
-          ? pages[0].paragraphs[0].text
-          : path.basename(file, path.extname(file))),
+      title: metadata.info?.Title?.trim() || firstPageTitle(pages[0], file),
       pageCount: pdf.numPages,
     };
   })();
@@ -582,7 +602,7 @@ export async function forgetPdf(file) {
   const entry = cache.get(file);
   if (!entry) return;
   cache.delete(file);
-  try { await (await entry.promise).pdf.destroy(); } catch {}
+  try { await (await entry.promise).pdf.loadingTask.destroy(); } catch {}
 }
 
 export async function clearPdfCache() {

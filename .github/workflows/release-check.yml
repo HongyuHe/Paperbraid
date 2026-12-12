@@ -1,0 +1,43 @@
+name: Verify published packages
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-15, target: macos-arm64.tar.gz }
+          - { runner: macos-15-intel, target: macos-x64.tar.gz }
+          - { runner: ubuntu-24.04, target: linux-x64.tar.gz }
+          - { runner: ubuntu-24.04-arm, target: linux-arm64.tar.gz }
+          - { runner: windows-2025, target: windows-x64.zip }
+          - { runner: windows-11-arm, target: windows-arm64.zip }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - name: Download and exercise the released app
+        shell: bash
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
+          asset="Paperbraid-$TAG-$TARGET"
+          for file in SHA256SUMS "$asset"; do
+            curl --retry 4 --retry-all-errors -fsSL "$url/$file" -o "$file"
+          done
+          python scripts/verify-package.py "$asset"

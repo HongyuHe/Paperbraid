@@ -17,6 +17,7 @@ export default function SyncDialog({ onClose, onSynced }) {
   const [plan, setPlan] = useState(null);
   const [resolutions, setResolutions] = useState({});
   const [confirmed, setConfirmed] = useState(false);
+  const [commitMessage, setCommitMessage] = useState("");
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
@@ -37,6 +38,7 @@ export default function SyncDialog({ onClose, onSynced }) {
     setPlan(null);
     setResult(null);
     setConfirmed(false);
+    setCommitMessage("");
   };
   async function preview() {
     setBusy(true);
@@ -62,10 +64,12 @@ export default function SyncDialog({ onClose, onSynced }) {
         planId: plan.id,
         confirmUpload: confirmed,
         resolutions,
+        ...(uploads > 0 && commitMessage.trim() && { commitMessage: commitMessage.trim() }),
       });
       setResult(value);
       setLastSync(value.syncedAt);
       setPlan(null);
+      setCommitMessage("");
       onSynced();
     } catch (e) {
       setError(e.message);
@@ -84,7 +88,7 @@ export default function SyncDialog({ onClose, onSynced }) {
   return (
     <Modal title="Sync with GitHub" onClose={onClose} wide>
       <p className="dialog-intro">
-        Keep PDFs, annotations, full discussions, and groups in your GitHub
+        Keep PDFs, annotations, full discussions, and folders in your GitHub
         repository. Preview changes before syncing. Sync runs only when you
         start it.
       </p>
@@ -190,7 +194,7 @@ export default function SyncDialog({ onClose, onSynced }) {
               <table className="sync-table">
                 <thead>
                   <tr>
-                    <th>Paper or group</th>
+                    <th>Paper or folder</th>
                     <th>Content</th>
                     <th>Change</th>
                   </tr>
@@ -242,18 +246,32 @@ export default function SyncDialog({ onClose, onSynced }) {
             <p className="sync-up-to-date">Your library is up to date.</p>
           )}
           {uploads > 0 && (
-            <label className="sync-confirm">
-              <input
-                type="checkbox"
-                checked={confirmed}
+            <>
+              <label className="field-label" htmlFor="sync-commit-message">
+                Commit message <span className="muted">optional</span>
+              </label>
+              <textarea
+                id="sync-commit-message"
+                className="full-input"
+                rows={2}
+                placeholder="Sync Paperbraid papers and discussions"
+                value={commitMessage}
+                onChange={(event) => setCommitMessage(event.target.value)}
                 disabled={busy}
-                onChange={(e) => setConfirmed(e.target.checked)}
               />
-              <span>
-                I approve creating a commit and publishing these {uploads} files
-                to {plan.config.repository}.
-              </span>
-            </label>
+              <label className="sync-confirm">
+                <input
+                  type="checkbox"
+                  checked={confirmed}
+                  disabled={busy}
+                  onChange={(e) => setConfirmed(e.target.checked)}
+                />
+                <span>
+                  I approve creating a commit and publishing {uploads} {uploads === 1 ? "file" : "files"}
+                  {" "}to {plan.config.repository}.
+                </span>
+              </label>
+            </>
           )}
           {!!rows.length && (
             <div className="dialog-actions">

@@ -219,7 +219,7 @@ export function DeletePaperDialog({ paper, onClose, onDelete }) {
     <Modal title="Delete paper?" onClose={() => { if (!inFlight.current) onClose(); }}>
       <p className="dialog-intro">
         Remove <strong>{paper.title}</strong> from your library and all its
-        groups?
+        folders?
       </p>
       <label className="delete-files-choice">
         <input type="checkbox" checked={permanent} disabled={busy} onChange={(event) => setPermanent(event.target.checked)} />
@@ -308,73 +308,140 @@ export function OpenDialog({ onClose, onOpen, onUpload, loading }) {
   );
 }
 
-export function GroupDialog({
-  group,
-  paper,
-  papers,
-  groups,
+export function DuplicatePaperDialog({ duplicate, zotero, loading, onClose, onOpen, onConfirm }) {
+  const { reason, title, available, sameLocation } = duplicate;
+  const exact = reason === "file";
+  const message = {
+    file: "This PDF is already in your library.",
+    title: "A paper with the same title is already in your library.",
+    doi: "A paper with the same DOI is already in your library.",
+  }[reason];
+  return (
+    <Modal title={exact ? "Duplicate PDF" : "Possible duplicate"} onClose={onClose}>
+      <p className="dialog-intro">{message}</p>
+      <p className="duplicate-paper-title">{title}</p>
+      {!available && <p className="dialog-intro">The saved copy is unavailable.</p>}
+      {zotero && sameLocation && (
+        <p className="dialog-intro">Re-import to refresh Zotero annotations and keep your Paperbraid edits and discussions.</p>
+      )}
+      <div className="dialog-actions duplicate-actions">
+        <button className="text-button" disabled={loading} onClick={onClose}>Cancel</button>
+        {(zotero || !sameLocation || !available) && (
+          <button className="button secondary" disabled={loading} onClick={onConfirm}>
+            {zotero && sameLocation ? "Update from Zotero" : "Import anyway"}
+          </button>
+        )}
+        {available && (
+          <button className="button primary" disabled={loading} onClick={onOpen}>Open existing</button>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+export function MembershipDialog({
+  paperIds,
+  paperTitle,
+  folders,
   onClose,
-  onSave,
   onMembership,
-  onDelete,
+  onNewFolder,
 }) {
-  const [name, setName] = useState(group?.name || "");
-  const [description, setDescription] = useState(group?.description || "");
-  const [chosen, setChosen] = useState(group?.paperIds || []);
-  if (paper)
-    return (
-      <Modal title="Organize this paper" onClose={onClose}>
-        <p className="dialog-intro">
-          “{paper.document.title}” can belong to any number of groups.
-        </p>
-        <div className="membership-list">
-          {groups.length === 0 && (
-            <p className="muted">
-              Create a group from the library sidebar first.
-            </p>
-          )}
-          {groups.map((g) => (
-            <label key={g.id}>
+  const [pending, setPending] = useState({});
+  const [error, setError] = useState("");
+  const busy = Object.keys(pending).length > 0;
+  const single = paperIds.length === 1;
+  const selected = new Set(paperIds);
+
+  async function toggle(folderId, add) {
+    setError("");
+    setPending((current) => ({ ...current, [folderId]: add }));
+    try {
+      await onMembership(folderId, paperIds, add);
+    } catch (error) {
+      setError(error.message);
+    } finally {
+      setPending((current) => {
+        const next = { ...current };
+        delete next[folderId];
+        return next;
+      });
+    }
+  }
+
+  return (
+    <Modal title={single ? "Organize this paper" : `Organize ${paperIds.length} papers`} onClose={onClose}>
+      {single && <p className="dialog-intro membership-title">{paperTitle}</p>}
+      {error && <p className="inline-error" role="alert">{error}</p>}
+      <div className="membership-list">
+        {folders.map((folder) => {
+          const count = folder.paperIds.filter((id) => selected.has(id)).length;
+          const saving = Object.hasOwn(pending, folder.id);
+          const mixed = !saving && count > 0 && count < paperIds.length;
+          return (
+            <label key={folder.id}>
               <input
                 type="checkbox"
-                checked={g.paperIds.includes(paper.document.id)}
-                onChange={(e) =>
-                  onMembership(g.id, paper.document.id, e.target.checked)
-                }
+                ref={(node) => { if (node) node.indeterminate = mixed; }}
+                aria-label={folder.name}
+                disabled={saving}
+                checked={saving ? pending[folder.id] : count === paperIds.length}
+                onChange={(event) => toggle(folder.id, event.target.checked)}
               />
-              <span>{g.name}</span>
-              <small>{g.paperIds.length} papers</small>
+              <span>{folder.name}</span>
+              <small>
+                {single
+                  ? `${folder.paperIds.length} ${folder.paperIds.length === 1 ? "paper" : "papers"}`
+                  : `${count} of ${paperIds.length} selected`}
+              </small>
             </label>
-          ))}
-        </div>
-        <button className="button primary full-width" onClick={onClose}>
-          Done
+          );
+        })}
+      </div>
+      <div className="dialog-actions">
+        <button className="text-button" disabled={busy} onClick={onNewFolder}>
+          <FolderPlus size={16} /> New folder
         </button>
-      </Modal>
-    );
+        <button className="button primary" disabled={busy} onClick={onClose}>Done</button>
+      </div>
+    </Modal>
+  );
+}
+
+export function FolderDialog({
+  folder,
+  initialPaperIds,
+  papers,
+  onClose,
+  onSave,
+  onDelete,
+}) {
+  const [name, setName] = useState(folder?.name || "");
+  const [description, setDescription] = useState(folder?.description || "");
+  const [chosen, setChosen] = useState(folder?.paperIds || initialPaperIds || []);
   return (
-    <Modal title={group ? "Edit group" : "Create a group"} onClose={onClose}>
+    <Modal title={folder ? "Edit folder" : "Create a folder"} onClose={onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          onSave(group?.id, { name, description, paperIds: chosen });
+          onSave(folder?.id, { name, description, paperIds: chosen });
         }}
       >
-        <label className="field-label" htmlFor="group-name">
-          Group name
+        <label className="field-label" htmlFor="folder-name">
+          Folder name
         </label>
         <input
-          id="group-name"
+          id="folder-name"
           className="full-input"
           placeholder="e.g. Network verification"
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
-        <label className="field-label" htmlFor="group-description">
+        <label className="field-label" htmlFor="folder-description">
           Description <span className="muted">optional</span>
         </label>
         <input
-          id="group-description"
+          id="folder-description"
           className="full-input"
           placeholder="What connects these papers?"
           value={description}
@@ -404,17 +471,17 @@ export function GroupDialog({
           </>
         )}
         <div className="dialog-actions">
-          {group && (
+          {folder && (
             <button
               type="button"
               className="text-button danger"
-              onClick={() => onDelete(group.id)}
+              onClick={() => onDelete(folder.id)}
             >
-              <Trash2 size={14} /> Delete group
+              <Trash2 size={14} /> Delete folder
             </button>
           )}
           <button className="button primary" disabled={!name.trim()}>
-            {group ? "Save group" : "Create group"}
+            {folder ? "Save folder" : "Create folder"}
           </button>
         </div>
       </form>
@@ -544,9 +611,9 @@ export function OutlineDialog({ paper, onClose, onSave }) {
   );
 }
 
-export function ContextDialog({ paper, group, groups, onClose, onError }) {
+export function ContextDialog({ paper, folder, folders, onClose, onError }) {
   const [scope, setScope] = useState(
-    group ? `group:${group.id}` : `paper:${paper?.document.id}`,
+    folder ? `folder:${folder.id}` : `paper:${paper?.document.id}`,
   );
   const [bundle, setBundle] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -558,7 +625,7 @@ export function ContextDialog({ paper, group, groups, onClose, onError }) {
       setBundle(
         await send(
           "/context",
-          kind === "group" ? { groupId: id } : { paperIds: [id] },
+          kind === "folder" ? { groupId: id } : { paperIds: [id] },
         ),
       );
     } catch (e) {
@@ -580,7 +647,7 @@ export function ContextDialog({ paper, group, groups, onClose, onError }) {
   return (
     <Modal title="Add context to Codex" onClose={onClose}>
       <p className="dialog-intro">
-        Bring a paper or a group into a Codex session, with its annotations and
+        Bring a paper or a folder into a Codex session, with its annotations and
         complete conversation history.
       </p>
       <label className="field-label" htmlFor="context-scope">
@@ -600,9 +667,9 @@ export function ContextDialog({ paper, group, groups, onClose, onError }) {
             This paper · {paper.document.title}
           </option>
         )}
-        {groups.map((g) => (
-          <option key={g.id} value={`group:${g.id}`}>
-            Group · {g.name} ({g.paperIds.length} papers)
+        {folders.map((g) => (
+          <option key={g.id} value={`folder:${g.id}`}>
+            Folder · {g.name} ({g.paperIds.length} {g.paperIds.length === 1 ? "paper" : "papers"})
           </option>
         ))}
       </select>
@@ -671,7 +738,7 @@ export function ContextDialog({ paper, group, groups, onClose, onError }) {
   );
 }
 
-export function ZoteroDialog({ onClose, onImported, onError }) {
+export function ZoteroDialog({ onClose, onImport }) {
   const [libraries, setLibraries] = useState([
     { id: "users/0", name: "My library" },
   ]);
@@ -748,8 +815,7 @@ export function ZoteroDialog({ onClose, onImported, onError }) {
   async function importPaper(key) {
     setLoading(true);
     try {
-      const result = await send("/zotero/import", { key, library, source });
-      await onImported(result);
+      await onImport({ key, library, source });
     } catch (e) {
       setError(e.message);
     } finally {

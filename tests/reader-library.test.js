@@ -1,9 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, rename } from "node:fs/promises";
 import { readableText, selectionText } from "../shared/selection-text.js";
 import { annotationColor } from "../shared/colors.js";
 import { paperMatchesQuery } from "../shared/library-search.js";
+import { sortPapers } from "../shared/library-sort.js";
 import { paperLocationHref, readPaperLink } from "../shared/paper-links.js";
 import { requestPacket, exportMarkdown } from "../server/context.js";
 import { startServer } from "../server/app.js";
@@ -85,6 +86,47 @@ test("library search matches title, filename, and only the paper's own group nam
   assert.equal(paperMatchesQuery(paper, "verification", groups), true);
   assert.equal(paperMatchesQuery(paper, "databases", groups), false);
   assert.equal(paperMatchesQuery(paper, "   ", groups), true);
+});
+
+test("library sorting handles natural titles, partial dates, missing dates and page counts", () => {
+  const papers = [
+    { title: "Paper 10", publicationDate: "2026-08", pageCount: 8 },
+    { title: "Paper 1", publicationDate: null, pageCount: 2 },
+    { title: "Paper 2", publicationDate: "2026", pageCount: 12 },
+    { title: "Paper 3", publicationDate: "2026-08", pageCount: 8 },
+  ];
+  const order = (sort) => sortPapers(papers, sort).map((paper) => paper.title);
+  assert.deepEqual(order("title:asc"), ["Paper 1", "Paper 2", "Paper 3", "Paper 10"]);
+  assert.deepEqual(order("title:desc"), ["Paper 10", "Paper 3", "Paper 2", "Paper 1"]);
+  assert.deepEqual(order("publicationDate:asc"), ["Paper 2", "Paper 3", "Paper 10", "Paper 1"]);
+  assert.deepEqual(order("publicationDate:desc"), ["Paper 3", "Paper 10", "Paper 2", "Paper 1"]);
+  assert.deepEqual(order("pageCount:desc"), ["Paper 2", "Paper 3", "Paper 10", "Paper 1"]);
+  assert.equal(papers[0].title, "Paper 10");
+});
+
+test("library dates come from sidecars and stay accurate after reimport or a missing sidecar", async (t) => {
+  const { store, file, paperId, doc } = await setup(t);
+  await store.mutate(paperId, (current) => {
+    current.document.bibliography = { title: current.document.title, year: "2026" };
+  });
+  const service = await startServer({ home: store.home, port: 0 });
+  t.after(() => service.close());
+  async function dates() {
+    const response = await fetch(`${service.url}/api/library`);
+    assert.equal(response.status, 200);
+    const { papers } = await response.json();
+    const { addedAt, publicationDate } = papers.find((paper) => paper.id === paperId);
+    return { addedAt, publicationDate };
+  }
+  assert.deepEqual(await dates(), { addedAt: doc.createdAt, publicationDate: "2026" });
+  await store.openPaper(file, { bibliography: { year: "2026", publicationDate: "2026-02-00 February 2026" } });
+  assert.deepEqual(await dates(), { addedAt: doc.createdAt, publicationDate: "2026-02" });
+  await store.mutate(paperId, (current) => {
+    current.document.bibliography.publicationDate = "2026-02-28";
+  });
+  assert.deepEqual(await dates(), { addedAt: doc.createdAt, publicationDate: "2026-02-28" });
+  await rename(doc.sidecarPath, `${doc.sidecarPath}.moved`);
+  assert.deepEqual(await dates(), { addedAt: null, publicationDate: null });
 });
 
 test("renaming a paper persists through reopening and Zotero re-import without changing the PDF, notes, or groups", async (t) => {

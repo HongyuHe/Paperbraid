@@ -38,6 +38,7 @@ test("authoritative metadata replaces direct-PDF fallback fields but keeps user-
 test("Zotero metadata maps conference citations and excludes editors", () => {
   const b = zoteroBibliography({ itemType: "conferencePaper", title: "Networks", date: "2026-03-01", proceedingsTitle: "NSDI", DOI: "10.1/test", creators: [{ firstName: "A", lastName: "Author", creatorType: "author" }, { name: "Editors", creatorType: "editor" }] });
   assert.equal(b.year, "2026");
+  assert.equal(b.publicationDate, "2026-03-01");
   assert.equal(b.type, "inproceedings");
   assert.equal(b.booktitle, "NSDI");
   assert.equal(b.authors.length, 1);
@@ -58,7 +59,7 @@ test("group and individual citation scopes deduplicate with stable keys and pres
   assert.deepEqual(await f.store.read(f.paperId), before);
   await assert.rejects(citations.export({}), /Select between/);
   await assert.rejects(citations.export({ paperIds: ["not-an-id"] }));
-  await assert.rejects(citations.export({ groupIds: [randomUUID()] }), /Group not found/);
+  await assert.rejects(citations.export({ groupIds: [randomUUID()] }), /Folder not found/);
 });
 
 test("legacy Zotero papers use structured local metadata and warn for missing fields", async (t) => {

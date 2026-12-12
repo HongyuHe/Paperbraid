@@ -1,5 +1,6 @@
 * text=auto
 /braid text eol=lf
+/braid.cmd text eol=crlf
 /scripts/node-run text eol=lf
 *.png binary
 *.pdf binary

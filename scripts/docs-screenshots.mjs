@@ -119,6 +119,7 @@ async function chromeImporterScreen(service, paperId) {
     await popup.getByLabel("Paperbraid server").fill(service.url);
     await popup.getByLabel("Pairing key").fill(token);
     await popup.getByRole("button", { name: "Pair extension" }).click();
+    await popup.getByRole("button", { name: "Update existing" }).click();
     await popup.getByLabel("Save to").selectOption(group.id);
     await popup.getByRole("status").filter({ hasText: "Added to Reading queue." }).waitFor();
     assert.deepEqual((await service.groups.get(group.id)).paperIds, [paperId]);
@@ -148,7 +149,7 @@ async function importPaper(page, service) {
   assert.equal(doc.annotations[0].note, figureNote);
   assert.equal(doc.document.bibliography.title, paperTitle);
   await service.store.renamePaper(entry.id, "NetNomos");
-  await service.groups.save(null, { name: "NSDI 2026", description: "Conference reading group", paperIds: [entry.id] });
+  await service.groups.save(null, { name: "NSDI 2026", description: "Papers from the conference", paperIds: [entry.id] });
   await service.groups.save(null, { name: "Neuro-symbolic networking", paperIds: [entry.id] });
   const req = await service.store.ask(entry.id, doc.annotations[0].id, { text: question, provider: "manual" });
   await service.store.reply(entry.id, req.id,

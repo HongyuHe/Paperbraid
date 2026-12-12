@@ -47,7 +47,7 @@ On Linux, install Chromium system deps with `npx --no-install playwright install
 | `npm test` | Store, API, extraction/anchors, exports, provider packets, Zotero, citations, and Git sync (pushes only to temp local bare repos). |
 | `npm run build` | Production UI and bundled PDF worker in `dist/client/`. `npm run check` runs both `npm test` and `npm run build`. |
 | `npm run test:browser` | Unpacked Chrome extension, paired import, duplicate handling, BibTeX, and Markdown/math editing. |
-| `npm run test:reader-actions` | Text selection/copying, group-count layout, and permanent deletion on temp PDF copies (optionally pass two PDF paths after `--`). |
+| `npm run test:reader-actions` | Text selection and copying, folder counts, tab switching, and permanent deletion on temp PDF copies (optionally pass two PDF paths after `--`). |
 | `npm run test:responses` | Single and bundled reply quotes, Markdown/math, drafts, and archived/deleted source replies. |
 
 Automated tests use fictional paper content, mocked agent replies, and local test services—live publisher access, provider accounts, and GitHub permissions depend on your setup. When reporting a bug, include the failing command and the smallest shareable repro.
@@ -60,10 +60,13 @@ npm run docs:screenshots -- "/path/to/netnomos.pdf"
 
 The script sets up a temp Zotero library, imports a sample Figure 2 annotation, stages a Git preview against a temp bare repo, and loads the Chrome importer in a disposable profile using a scripted reply. Output goes to `docs/images/`.
 
-## Prepare a source release
+## Prepare a GitHub release
 
 1. Bump the same numeric version in `package.json`, the root entries of `package-lock.json`, and `extension/manifest.json` (the CLI and health endpoint read `package.json`; Chrome shows `version_name`).
 2. Run all checks above from a clean checkout, open the sample paper, save a highlight, and make sure reopening restores it.
 3. Run `npm run package:extension` to build `output/paperbraid-chrome.zip` (extension files at root plus the MIT license). Unzip it to test Chrome's **Load unpacked** flow (the repo's `extension/` folder is also directly loadable).
 4. Audit tracked/untracked files with `git ls-files --cached --others --exclude-standard`. Keep personal PDFs, sidecars, pairing keys, context bundles, and logs out of releases. The sample paper comes from [scripts/create-fixture.js](scripts/create-fixture.js); only use approved excerpts for public screenshots and credit the paper.
-5. Double-check [README.md](README.md), docs links, and [LICENSE](LICENSE). [GitHub Actions](.github/workflows/check.yml) runs checks on pushes and PRs for Linux and macOS; publishing release assets is a separate maintainer step.
+5. Double-check [README.md](README.md), docs links, and [LICENSE](LICENSE). Wait for [GitHub Actions](.github/workflows/check.yml) on Linux and macOS before publishing.
+6. From a clean checkout on macOS or Linux with npm 10+, Python 3.10+, and curl, run `npm run package:release`. For a single build, use `npm run package:release -- --target macos-arm64`. The packager checks the official Node.js archives against [pinned checksums](scripts/node-shasums.txt), installs the target's production dependencies from the lockfile, and writes the app archives, standalone Chrome ZIP, and `SHA256SUMS` to `output/releases/<tag>/`. Move any earlier output for the same version before rebuilding.
+7. On a matching host, run `python3 scripts/verify-package.py output/releases/<tag>/<archive>` to check the checksum, install the skill into a temporary home, open the sample PDF, save a region annotation, and export it after stopping the server.
+8. Attach the contents of that release directory to one GitHub release targeting the tested commit. After publishing, check [Verify published packages](.github/workflows/release-check.yml) for every platform. When upgrading the runtime, replace all six pins from the same official Node.js release.

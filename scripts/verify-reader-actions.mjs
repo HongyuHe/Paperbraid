@@ -46,7 +46,7 @@ try {
   }));
   await page.getByRole("dialog").screenshot({ path: path.join(output, "bibtex-count.png") });
   await page.getByRole("button", { name: "Close dialog" }).click();
-  checks.push("The full (2) count stays on one line in a wrapping group name at 175% UI size.");
+  checks.push("The full (2) count stays on one line in a wrapping folder name at 175% UI size.");
   await page.goto(service.url + "/?paper=" + id);
   const firstLayer = page.locator('.pdf-page[data-page="1"] .textLayer');
   const line = firstLayer.locator("span").filter({ hasText: /[A-Za-z][A-Za-z ,.-]{17}/ }).first();
@@ -104,6 +104,37 @@ try {
   checks.push("Backward selection across a page break copies both passages and excludes reader controls; copying in the note field uses its own selection.");
 
   await page.getByRole("tab", { name: "Library", exact: true }).click();
+  await page.locator(".paper-card").filter({ hasText: "Keep this paper" }).click();
+  await page.waitForURL(service.url + "/?paper=" + second.document.id);
+  await firstLayer.locator("span").first().waitFor();
+  const resume = Promise.withResolvers();
+  const target = service.url + "/api/papers/" + id;
+  await page.route(target, async (route) => {
+    await resume.promise;
+    await route.continue();
+  }, { times: 1 });
+  try {
+    await Promise.all([
+      page.waitForRequest(target),
+      page.getByRole("button", { name: "Close Keep this paper" }).click(),
+    ]);
+    assert.equal(await page.locator(".library-main").count(), 0, "The library flashed while switching papers");
+    assert.ok(await page.locator(".reader-toolbar").isVisible());
+    assert.equal(await page.getByRole("tab", { selected: true }).innerText(), "Reader actions");
+    assert.equal(new URL(page.url()).searchParams.get("paper"), id);
+    const session = await page.evaluate(() => JSON.parse(localStorage.getItem("paperbraid-workspace")));
+    assert.equal(session.activeId, id);
+    assert.deepEqual(session.tabs.map((tab) => tab.id), [id]);
+  } finally {
+    resume.resolve();
+  }
+  await page.getByRole("textbox", { name: "Page number" }).waitFor();
+  await firstLayer.locator("span").first().waitFor();
+  await page.getByRole("button", { name: "Close Reader actions" }).click();
+  await page.locator(".library-main").waitFor();
+  assert.equal(await page.locator(".paper-tab").count(), 0);
+  checks.push("Closing a paper keeps the reader visible while its neighbor loads and returns to Library only after the last tab closes.");
+
   const trash = page.getByRole("button", { name: "Delete Reader actions", exact: true });
   const [annotation] = (await service.store.read(id)).annotations;
   const oldDraft = "paperbraid-thread-draft:" + annotation.id + ":" + annotation.activeThreadId;

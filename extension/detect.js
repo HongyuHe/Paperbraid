@@ -22,6 +22,18 @@ export function safeWebUrl(value, base) {
   } catch { return ""; }
 }
 
+export function figshareArticle(value) {
+  const url = safeWebUrl(value);
+  if (!url) return null;
+  const source = new URL(url);
+  if (source.protocol !== "https:" || source.port ||
+      !/^(?:kilthub\.cmu\.edu|(?:[a-z0-9-]+\.)*figshare\.com)$/.test(source.hostname))
+    return null;
+  const match = source.pathname.match(/^\/articles\/(?:[^/]+\/[^/]+\/)?([1-9]\d{0,14})(?:\/([1-9]\d{0,8}))?\/?$/);
+  if (!match) return null;
+  return { url, id: match[1], version: match[2], fileId: source.searchParams.get("file") };
+}
+
 export function detectPaper(tabUrl, page = {}) {
   const sourceUrl = safeWebUrl(tabUrl);
   if (!sourceUrl) throw new Error("Open an academic page or PDF in an HTTP or HTTPS tab.");
@@ -53,6 +65,7 @@ export function detectPaper(tabUrl, page = {}) {
   const firstPage = first("citation_firstpage");
   const lastPage = first("citation_lastpage");
   const title = first("citation_title", "dc.title", "og:title");
+  const publicationDate = first("citation_publication_date", "citation_date", "dc.date", "citation_online_date");
   return {
     sourceUrl,
     pdfUrl: primary[0] || (candidates.length === 1 ? candidates[0] : ""),
@@ -61,7 +74,8 @@ export function detectPaper(tabUrl, page = {}) {
       title: title || page.title || decodeURIComponent(source.pathname.split("/").at(-1)) || "Untitled paper",
       titleSource: title ? "metadata" : "fallback",
       authors,
-      year: first("citation_publication_date", "citation_date", "dc.date", "citation_online_date").match(/\b\d{4}\b/)?.[0] || "",
+      year: publicationDate.match(/\b\d{4}\b/)?.[0] || "",
+      ...(publicationDate ? { publicationDate } : {}),
       type: journal ? "article" : booktitle ? "inproceedings" : "misc",
       typeSource: journal || booktitle || arxiv || first("citation_arxiv_id") ? "metadata" : "fallback",
       journal, booktitle, volume: first("citation_volume"), number: first("citation_issue"),

@@ -130,7 +130,7 @@ export class ZoteroAPI {
     }
     return items;
   }
-  async import(store, attachmentKey, library = "users/0") {
+  async import(store, attachmentKey, library = "users/0", { review } = {}) {
     const base = `${this.library(library)}/items/${this.key(attachmentKey)}`;
     const item = await (await this.get(base)).json();
     if (
@@ -174,7 +174,7 @@ export class ZoteroAPI {
         attachmentKey,
         parentKey: item.data.parentItem || attachmentKey,
       },
-    });
+    }, review);
     return importZoteroAnnotations(store, doc, items, {
       library,
       attachmentKey,
@@ -219,12 +219,13 @@ export class Zotero {
     this.api.library(library);
     return (await this.backend(source)).attachments(key, library);
   }
-  async import(store, key, library, source) {
+  async import(store, key, library, source, review) {
     this.api.key(key);
     this.api.library(library);
     const backend = await this.backend(source);
     return backend.import(store, key, library, {
       annotationFallback: (source || this.source) === "local" ? null : this.api,
+      review,
     });
   }
 }

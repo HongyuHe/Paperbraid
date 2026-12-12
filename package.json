@@ -1,6 +1,6 @@
 {
   "name": "paperbraid",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "license": "MIT",
   "description": "A local PDF reader for anchored annotations and conversations with Codex and Claude Code",
   "type": "module",
@@ -15,6 +15,7 @@
     "dev": "./braid serve --dev",
     "build": "./scripts/node-run node_modules/vite/bin/vite.js build",
     "package:extension": "python3 scripts/package-extension.py",
+    "package:release": "python3 scripts/package-release.py",
     "docs:screenshots": "./scripts/node-run scripts/docs-screenshots.mjs",
     "start": "./braid serve",
     "test": "./scripts/node-run --test tests/*.test.js",

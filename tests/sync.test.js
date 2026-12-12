@@ -79,8 +79,12 @@ test("preview is read-only and upload requires explicit confirmation", async (t)
   assert.equal(plan.summary.upload, 2);
   assert.equal(f.remote.calls, 0);
   await assert.rejects(
-    f.sync.apply({ planId: plan.id }),
+    f.sync.apply({ planId: plan.id, commitMessage: "Save seminar notes" }),
     /Confirm the reviewed uploads/,
+  );
+  await assert.rejects(
+    f.sync.apply({ planId: plan.id, confirmUpload: true, commitMessage: "Bad\0message" }),
+    /null characters/,
   );
   assert.equal(f.remote.calls, 0);
   await f.sync.apply({ planId: plan.id, confirmUpload: true });
@@ -88,7 +92,7 @@ test("preview is read-only and upload requires explicit confirmation", async (t)
   assert.equal((await f.sync.preview()).summary.unchanged, 2);
 });
 
-test("two devices synchronize PDFs, images, notes, archived chat history, and many-to-many groups", async (t) => {
+test("two devices synchronize PDFs, images, notes, archived chat history, and folder memberships", async (t) => {
   const f = await make(t);
   const a = await f.store.annotate(f.paperId, {
     ...regionAnnotation,
@@ -106,6 +110,9 @@ test("two devices synchronize PDFs, images, notes, archived chat history, and ma
   const b = await otherDevice(f);
   const plan = await b.sync.preview();
   assert.equal(plan.summary.download, 3);
+  const membership = plan.rows.find((row) => row.path === PREFIX + "groups.json");
+  assert.equal(membership.title, "Folders");
+  assert.equal(membership.kind, "Folder membership");
   await b.sync.apply({ planId: plan.id });
   const doc = await b.store.read(f.paperId);
   assert.equal(

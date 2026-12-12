@@ -29,7 +29,7 @@ export class Groups {
   }
   async get(id) {
     const group = (await this.list()).find((g) => g.id === id);
-    if (!group) throw new AppError("Group not found.", 404);
+    if (!group) throw new AppError("Folder not found.", 404);
     return group;
   }
   async mutate(fn) {
@@ -52,13 +52,13 @@ export class Groups {
       if (parsed.paperIds) {
         const ids = new Set((await this.store.library()).map((p) => p.id));
         if (parsed.paperIds.some((id) => !ids.has(id)))
-          throw new AppError("Open every paper before adding it to a group.");
+          throw new AppError("Open every paper before adding it to a folder.");
         parsed.paperIds = [...new Set(parsed.paperIds)];
       }
       let group = id && groups.find((g) => g.id === id);
-      if (id && !group) throw new AppError("Group not found.", 404);
+      if (id && !group) throw new AppError("Folder not found.", 404);
       if (!group) {
-        if (!parsed.name) throw new AppError("Give the group a name.");
+        if (!parsed.name) throw new AppError("Give the folder a name.");
         group = {
           id: randomUUID(),
           name: parsed.name,
@@ -73,17 +73,21 @@ export class Groups {
     });
   }
   async membership(id, paperId, add) {
+    return this.setMembership(id, [paperId], add);
+  }
+  async setMembership(id, paperIds, add) {
     return this.mutate(async (groups) => {
-      await this.store.entry(paperId);
       const group = groups.find((g) => g.id === id);
-      if (!group) throw new AppError("Group not found.", 404);
-      group.paperIds = [
-        ...new Set(
-          add
-            ? [...group.paperIds, paperId]
-            : group.paperIds.filter((p) => p !== paperId),
-        ),
-      ];
+      if (!group) throw new AppError("Folder not found.", 404);
+      const library = new Set((await this.store.library()).map((paper) => paper.id));
+      if (paperIds.some((paperId) => !library.has(paperId)))
+        throw new AppError("Paper not found. Open the PDF first.", 404);
+      const members = new Set(group.paperIds);
+      for (const paperId of paperIds) {
+        if (add) members.add(paperId);
+        else members.delete(paperId);
+      }
+      group.paperIds = [...members];
       group.updatedAt = new Date().toISOString();
       return group;
     });
@@ -100,7 +104,7 @@ export class Groups {
   async remove(id) {
     return this.mutate((groups) => {
       const index = groups.findIndex((g) => g.id === id);
-      if (index < 0) throw new AppError("Group not found.", 404);
+      if (index < 0) throw new AppError("Folder not found.", 404);
       groups.splice(index, 1);
     });
   }

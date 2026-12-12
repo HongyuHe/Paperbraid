@@ -199,7 +199,7 @@ export class LocalZotero {
         parentKey: r.parentKey,
       }));
   }
-  async import(store, key, library = "users/0", { annotationFallback } = {}) {
+  async import(store, key, library = "users/0", { annotationFallback, review } = {}) {
     const inventory = await this.inventory(true);
     const record = inventory.records.find(
       (r) => r.key === key && r.library === library,
@@ -241,7 +241,7 @@ export class LocalZotero {
         parentKey: record.parentKey,
         source: "local",
       },
-    });
+    }, review);
     return importZoteroAnnotations(store, doc, items, {
       library,
       attachmentKey: key,

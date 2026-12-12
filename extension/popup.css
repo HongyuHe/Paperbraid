@@ -13,6 +13,9 @@ input, select, button { color: var(--fg); background: var(--surface); border: 1p
 button { margin-top: 10px; background: var(--accent); cursor: pointer; font-weight: 600; }
 button:disabled { cursor: default; }
 .hint { font-size: 13px; margin: 6px 0; }
+#duplicate-detail { overflow-wrap: anywhere; }
+.duplicate-actions { display: flex; gap: 8px; }
+#cancel-import { width: auto; background: var(--surface); font-weight: 400; }
 a { display: inline-block; margin-top: 8px; color: var(--fg); }
 details { border-top: 1px solid var(--border); margin-top: 12px; padding-top: 8px; font-size: 13px; }
 summary { cursor: pointer; }

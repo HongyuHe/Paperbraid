@@ -5,7 +5,19 @@
 
 Paperbraid lets you ask Codex or Claude Code about whatever part of a paper you're reading. Highlight a sentence or draw a box around a figure, hit <kbd>Ask agent</kbd>, and Paperbraid sends the passage or cropped image—plus the surrounding paragraph and section when available—to your agent. The answer shows up right beside your selection.
 
-## Run it locally
+## Download and run
+
+[Download Paperbraid](https://github.com/HongyuHe/Paperbraid/releases/latest) for your operating system and processor. Extract the entire archive and keep the files together. The app includes Node.js, the PDF renderer, and the Chrome importer.
+
+| Platform | Package | Start Paperbraid |
+| --- | --- | --- |
+| macOS | `macos-arm64` for Apple silicon or `macos-x64` for Intel | Open `Paperbraid.command` or run `./braid` in Terminal. |
+| Windows | `windows-x64` or `windows-arm64` | Open `braid.cmd` or run `.\braid.cmd` in PowerShell. |
+| Linux with glibc | `linux-x64` or `linux-arm64` | Run `./braid` in the extracted directory. |
+
+Paperbraid opens in your browser at [127.0.0.1:4317](http://127.0.0.1:4317/). Use `./braid stop` (Windows `.\braid.cmd stop`) before switching versions. The portable packages are unsigned. You can check the download against `SHA256SUMS` on the release page.
+
+### Build from source
 
 You'll need Node.js **22.13+** with npm in Bash on macOS or Linux. From the project folder, install dependencies, build the reader, and open the sample paper:
 
@@ -20,7 +32,7 @@ On page 2, click <kbd>Region</kbd> (or press <kbd>R</kbd>), draw a box around th
 - **Open your own PDF:** Run `./braid open "/path/to/paper.pdf"` in any writable folder (Paperbraid saves annotations next to the file), or drag a PDF into the <kbd>Library</kbd> tab to work on a copy.
 - **Open the library:** Run `./braid` (defaults to `http://127.0.0.1:4317`). Stop the background server anytime with `./braid stop`.
 - **Shorter CLI:** Run `npm link` once to use `braid` anywhere, or just stick with `./braid` from this repo.
-- **Connect an agent:** Run `./braid install-skill` to answer questions from an existing Codex or Claude Code chat, or let Paperbraid spin up a signed-in agent CLI automatically. [Agent setup](docs/agent-setup.md)
+- **Connect an agent:** Run `./braid install-skill` and use `$braid` in Codex or `/braid` in Claude Code. You can also let Paperbraid launch a signed-in agent CLI on demand. [Agent setup](docs/agent-setup.md)
 
 ## Features
 
@@ -28,13 +40,13 @@ Example paper: [NetNomos (NSDI 2026)](https://www.usenix.org/conference/nsdi26/p
 
 ### Save a paper from Chrome
 
-The **Paperbraid Importer** grabs the PDF and citation info straight from your browser tab—including arXiv, ACM Digital Library, author pages, and direct PDF links.
+The **Paperbraid Importer** saves the PDF and citation details from the page you're viewing. It supports arXiv, ACM Digital Library, KiltHub, Figshare, author pages, and direct PDF links.
 
-1. Open `chrome://extensions`, turn on <kbd>Developer mode</kbd>, click <kbd>Load unpacked</kbd>, and pick the `extension` folder from this repo or the unzipped source. [Extension folder](extension/) · [Download source ZIP](https://github.com/HongyuHe/Paperbraid/archive/refs/heads/main.zip)
+1. Open `chrome://extensions`, turn on <kbd>Developer mode</kbd>, and click <kbd>Load unpacked</kbd>. Select the [extension](extension/) folder in Paperbraid or the extracted contents of the [standalone Chrome ZIP](https://github.com/HongyuHe/Paperbraid/releases/download/v0.6/Paperbraid-v0.6-chrome.zip). The same ZIP works on all three platforms.
 2. In Paperbraid, go to <kbd>Settings</kbd> and click <kbd>Copy pairing key</kbd> under **Chrome importer**. Pin **Paperbraid Importer** in Chrome, open its <kbd>Connection settings</kbd>, paste the key, and click <kbd>Pair extension</kbd>.
-3. On any paper page, click <kbd>Save to Paperbraid</kbd>. Pick a group under **Save to** (it remembers your last pick) or hit <kbd>Open in Paperbraid</kbd> to start reading.
+3. On any paper page, click <kbd>Save to Paperbraid</kbd>. Pick a folder under <kbd>Save to</kbd> or click <kbd>Open in Paperbraid</kbd> to start reading. The importer remembers your last folder.
 
-<img src="docs/images/chrome-importer-dark.png" width="320" alt="Paperbraid’s Chrome importer showing NetNomos filed in the Reading queue group">
+<img src="docs/images/chrome-importer-dark.png" width="320" alt="Paperbraid’s Chrome importer showing NetNomos filed in the Reading queue folder">
 
 ### Import from Zotero
 
@@ -56,29 +68,29 @@ Highlight a specific line in an agent's reply to follow up on just that point. <
 
 ### Add papers and annotations to an agent’s context
 
-Pull a single paper or an entire reading group into a Codex or Claude Code chat—including page-numbered text, highlights, notes, cropped figures/equations, and all current and archived threads. That makes cross-paper questions like “Which assumptions did I highlight across these papers?” easy.
+Add a paper or an entire folder to a Codex or Claude Code chat. The agent gets page-numbered text, highlights, notes, cropped figures and equations, and all current and archived threads. That makes cross-paper questions like “Which assumptions did I highlight across these papers?” easy.
 
-Click <kbd>Use in Codex</kbd> from the reader or a group page, pick what to include, and hit <kbd>Prepare context</kbd>. Then click <kbd>Copy context prompt</kbd> and paste it into Codex. In Claude Code, just ask the Paperbraid skill to load the paper or group. [Agent setup and context commands](docs/agent-setup.md#bring-papers-into-a-chat)
+Click <kbd>Use in Codex</kbd> from the reader or an open folder, pick what to include, and hit <kbd>Prepare context</kbd>. Then click <kbd>Copy context prompt</kbd> and paste it into Codex. In Claude Code, use `/braid` to load the paper or folder. [Agent setup and context commands](docs/agent-setup.md#bring-papers-into-a-chat)
 
 ![Paperbraid’s dark context dialog with NetNomos selected and the paper text, notes, thread history, and images included](docs/images/agent-context-dark.png)
 
 ### Sync directly with GitHub
 
-Hit <kbd>Preview changes</kbd> to see every file that will sync—PDFs, annotations, chat history, and group memberships. Once it looks right, approve the upload and click <kbd>Publish &amp; sync</kbd> to commit and push. (The screenshot below uses a disposable local Git repo.)
+Click <kbd>Preview changes</kbd> to review PDFs, annotations, chat history, and folder memberships. For uploads, you can enter a custom commit message. Approve the upload and click <kbd>Publish &amp; sync</kbd> to commit and push. (The screenshot below uses a disposable local Git repo.)
 
-![Dark GitHub sync preview listing the NetNomos PDF, its annotations and discussions, group metadata, and the upload approval control](docs/images/sync-dark.png)
+![Dark GitHub sync preview listing the NetNomos PDF, its annotations and discussions, folder memberships, and the upload approval control](docs/images/sync-dark.png)
 
 ### Export BibTeX
 
-Even if you rename a paper to **NetNomos** in your library, BibTeX export keeps the full title and authors from Zotero. Click <kbd>Copy BibTeX</kbd> for a quick paste, or <kbd>Download .bib</kbd> for a whole group.
+Even if you rename a paper to **NetNomos** in your library, BibTeX export keeps the full title and authors from Zotero. Click <kbd>Copy BibTeX</kbd> for a quick paste, or <kbd>Download .bib</kbd> for a whole folder.
 
 ![Dark BibTeX export dialog with the generated NSDI conference citation and copy and download buttons](docs/images/bibtex-dark.png)
 
 ### Organize papers and choose a theme
 
-Papers can live in multiple groups without duplicating files—NetNomos is in both **NSDI 2026** and **Neuro-symbolic networking**, and opening it from either shows the same threads.
+Select papers in card or list view and click <kbd>Manage folders</kbd>. You can add a paper to several folders without copying the PDF. Here, opening NetNomos from either **NSDI 2026** or **Neuro-symbolic networking** shows the same notes and threads.
 
-![Dark library list showing NetNomos in the NSDI 2026 and Neuro-symbolic networking groups](docs/images/library-dark.png)
+![Dark library list showing NetNomos in the NSDI 2026 and Neuro-symbolic networking folders](docs/images/library-dark.png)
 
 Switch to **Light** (or **System**) theme anytime under <kbd>Settings</kbd>.
 
@@ -89,8 +101,8 @@ Switch to **Light** (or **System**) theme anytime under <kbd>Settings</kbd>.
 | I want to… | Start here |
 | --- | --- |
 | Highlight across pages, edit the outline, quote replies, or export notes | [Reading and annotations](docs/reader.md) |
-| Organize groups, import from Zotero, save from Chrome, or export BibTeX | [Library and imports](docs/library.md) |
-| Connect Codex or Claude Code, or load a group into chat | [Working with agents](docs/agent-setup.md) |
+| Organize folders, import from Zotero, save from Chrome, or export BibTeX | [Library and imports](docs/library.md) |
+| Connect Codex or Claude Code, or load a folder into chat | [Working with agents](docs/agent-setup.md) |
 | Back up a library, move papers across machines, or sync with GitHub | [Storage and synchronization](docs/storage-and-sync.md) |
 | Look up a CLI command, env var, or common fix | [CLI reference](docs/cli.md) · [Troubleshooting](docs/troubleshooting.md) |
 | Run tests, work on the codebase, or cut a release | [Contributing](CONTRIBUTING.md) |
@@ -99,7 +111,7 @@ Switch to **Light** (or **System**) theme anytime under <kbd>Settings</kbd>.
 
 Every highlight, location, and discussion lives in a JSON sidecar right next to the PDF. Keep the two files together and your threads will always reopen in the exact same spot, even after the agent chat is gone.
 
-Reading and highlighting stay completely local. Submitting a question sends the relevant text, crops, and thread history to whichever agent you picked. The Chrome importer fetches the PDF from the site you're viewing, and BibTeX export can query Crossref by DOI to fill in missing fields.
+Reading and highlighting stay completely local. Submitting a question sends the relevant text, crops, and thread history to whichever agent you picked. The Chrome importer downloads PDFs from the sites you visit. For public KiltHub and Figshare articles, your local Paperbraid server fetches the citation and PDF through Figshare's API. BibTeX export can query Crossref by DOI to fill in missing fields.
 
 GitHub sync uploads PDFs and private chats, so use a dedicated data repo with the visibility you actually want. Paperbraid always shows a preview for your approval before pushing. [Storage and synchronization](docs/storage-and-sync.md)
 

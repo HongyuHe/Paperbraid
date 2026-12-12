@@ -96,7 +96,7 @@ export class GitHubRepository {
     if (blobHash(bytes) !== sha) throw new AppError("A downloaded file failed its integrity check.");
     return bytes;
   }
-  async publish(snapshot, changes) {
+  async publish(snapshot, changes, commitMessage) {
     const current = await this.snapshot();
     if (current.head !== snapshot.head || current.branch !== snapshot.branch)
       throw new AppError("The GitHub branch changed. Refresh the preview before syncing.", 409);
@@ -120,7 +120,7 @@ export class GitHubRepository {
       }
       const tree = (await this.git(["write-tree"], { env })).toString().trim();
       const commit = (await this.git(["-c", "commit.gpgSign=false", "commit-tree", tree, ...(snapshot.head ? ["-p", snapshot.head] : [])], {
-        input: "Sync Paperbraid papers and discussions\n", env,
+        input: (commitMessage || "Sync Paperbraid papers and discussions") + "\n", env,
       })).toString().trim();
       await this.git(["push", this.remote, `${commit}:refs/heads/${snapshot.branch}`]);
       return commit;

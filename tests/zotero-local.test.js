@@ -97,6 +97,8 @@ c.close()`,
   assert.equal((await local.attachments("PARENT01")).length, 1);
   assert.equal((await local.libraries())[1].id, "groups/99");
   assert.equal((await local.search("", "groups/99")).total, 1);
+  const dated = await local.import(f.store, "ATTACH01");
+  assert.equal(dated.document.bibliography.publicationDate, "2026");
   const imported = await local.import(f.store, "LINKED01", "groups/99");
   assert.match(imported.pdfPath, /linked.pdf$/);
   assert.equal(imported.annotations.length, 1);

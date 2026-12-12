@@ -178,7 +178,7 @@ export class LibrarySync {
         JSON.parse(files.get(`${PREFIX}groups.json`).toString()),
       );
       if (groups.some((g) => g.paperIds.some((id) => !ids.has(id))))
-        throw new AppError("A synced group refers to a missing paper.");
+        throw new AppError("A synced folder refers to a missing paper.");
     }
   }
   async preview() {
@@ -222,11 +222,11 @@ export class LibrarySync {
         ).document.title;
       rows.push({
         path: name,
-        title: title || "Groups",
+        title: title || "Folders",
         kind: name.endsWith(".pdf")
           ? "PDF"
           : name.endsWith("groups.json")
-            ? "Group membership"
+            ? "Folder membership"
             : "Annotations and chat history",
         action,
         size:
@@ -256,8 +256,10 @@ export class LibrarySync {
     await atomicWrite(path.join(this.planDir, plan.id + ".json"), plan);
     return plan;
   }
-  async apply({ planId, confirmUpload = false, resolutions = {} }) {
+  async apply({ planId, confirmUpload = false, resolutions = {}, commitMessage }) {
     if (!uuid.test(planId || "")) throw new AppError("Preview the sync first.");
+    if (commitMessage?.includes("\0"))
+      throw new AppError("Remove null characters from the commit message.");
     const release = await lockfile.lock(this.configFile, { retries: 0 });
     const releases = [];
     try {
@@ -386,7 +388,7 @@ export class LibrarySync {
         else updatedRegistry.push(entry);
       }
       const commit = uploads.size
-        ? await remote.publish(snapshot, uploads)
+        ? await remote.publish(snapshot, uploads, commitMessage?.trim())
         : snapshot.head;
       for (const { file, data } of writes) {
         const temporary = `${file}.${plan.id}.sync`;

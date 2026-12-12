@@ -9,6 +9,7 @@ test("arXiv new and legacy IDs, metadata and links survive detection", () => {
     assert.equal(paper.pdfUrl, `https://arxiv.org/pdf/${id}`);
     assert.equal(paper.bibliography.eprint, id);
     assert.equal(paper.bibliography.year, "2026");
+    assert.equal(paper.bibliography.publicationDate, "2026/01/02");
     assert.equal(paper.bibliography.authors[0].family, "van Rossum");
   }
   assert.equal(detectPaper("https://arxiv.org/pdf/2401.12345.pdf").bibliography.eprint, "2401.12345");

@@ -31,6 +31,7 @@ import { MAX_RESPONSE_SELECTIONS } from "../shared/response-selections.js";
 import { defaultHome, migrateLibrary, migrateSidecar } from "./migration.js";
 import { enrichAnchor, forgetPdf, loadPaper } from "./pdf.js";
 import { deletePaperFiles } from "./delete-paper-files.js";
+import { checkDuplicate, withImportLock } from "./imports.js";
 import {
   annotationParts,
   MAX_ANNOTATION_PARTS,
@@ -39,6 +40,26 @@ import {
 const now = () => new Date().toISOString();
 const id = () => randomUUID();
 const busy = (r) => r.status === "queued" || r.status === "running";
+
+function sortablePublicationDate(bibliography) {
+  const yearText = String(bibliography?.year ?? "");
+  const savedYear = /^(?!0000)\d{4}$/.test(yearText) ? yearText : null;
+  const value = bibliography?.publicationDate;
+  const parts = typeof value === "string"
+    ? value.trim().match(/^((?!0000)\d{4})(?:[-/](\d{1,2})(?:[-/](\d{1,2}))?)?(?=$|[T\s])/)
+    : null;
+  if (!parts || (savedYear && savedYear !== parts[1])) return savedYear;
+  const [, year, month, day] = parts;
+  if (!(Number(month) >= 1 && Number(month) <= 12)) return year;
+  const yearMonth = `${year}-${month.padStart(2, "0")}`;
+  if (!Number(day)) return yearMonth;
+  const date = `${yearMonth}-${day.padStart(2, "0")}`;
+  const parsed = Date.parse(date);
+  return Number.isFinite(parsed) && new Date(parsed).toISOString().startsWith(date)
+    ? date
+    : yearMonth;
+}
+
 export const sidecarSchema = z
   .object({
     schemaVersion: z.literal(1),
@@ -154,6 +175,8 @@ export async function atomicWrite(file, value, backup = false) {
 }
 
 export class Store extends EventEmitter {
+  #libraryMetadata = new Map();
+
   constructor({ home = defaultHome() } = {}) {
     super();
     this.home = path.resolve(home);
@@ -171,6 +194,43 @@ export class Store extends EventEmitter {
   }
   async library() {
     return JSON.parse(await readFile(this.registryFile, "utf8"));
+  }
+  async librarySummaries() {
+    const papers = await this.library();
+    const ids = new Set(papers.map((paper) => paper.id));
+    for (const id of this.#libraryMetadata.keys()) {
+      if (!ids.has(id)) this.#libraryMetadata.delete(id);
+    }
+    return Promise.all(papers.map(async (paper) => {
+      const metadata = await this.libraryMetadata(paper);
+      return {
+        ...paper,
+        addedAt: metadata?.addedAt ?? null,
+        publicationDate: metadata?.publicationDate ?? null,
+      };
+    }));
+  }
+  async libraryMetadata(paper) {
+    try {
+      const { ino, mtimeMs, size } = await stat(paper.sidecarPath);
+      const version = `${paper.sidecarPath}:${ino}:${mtimeMs}:${size}`;
+      const cached = this.#libraryMetadata.get(paper.id);
+      if (cached?.version === version) return cached.metadata;
+      const doc = await this.readPath(paper.sidecarPath);
+      if (doc.document.id !== paper.id) return null;
+      const { title, originalTitle, sha256, bibliography } = doc.document;
+      const createdAt = typeof doc.createdAt === "string" ? Date.parse(doc.createdAt) : NaN;
+      const metadata = {
+        title, originalTitle, sha256,
+        bibliography: { title: bibliography?.title, doi: bibliography?.doi },
+        addedAt: Number.isFinite(createdAt) ? new Date(createdAt).toISOString() : null,
+        publicationDate: sortablePublicationDate(bibliography),
+      };
+      this.#libraryMetadata.set(paper.id, { version, metadata });
+      return metadata;
+    } catch {
+      return null;
+    }
   }
   async entry(paperId) {
     const entry = (await this.library()).find((p) => p.id === paperId);
@@ -264,6 +324,7 @@ export class Store extends EventEmitter {
       });
       try {
         const doc = await this.readPath(entry.sidecarPath);
+        doc.document.originalTitle ||= doc.document.title;
         doc.document.title = title;
         doc.document.titleEdited = true;
         doc.revision++;
@@ -282,7 +343,7 @@ export class Store extends EventEmitter {
     this.emit("library");
     return renamed;
   }
-  async openPaper(input, metadata = {}) {
+  async openPaper(input, metadata = {}, review) {
     let pdfPath;
     try {
       pdfPath = await realpath(path.resolve(input));
@@ -300,8 +361,19 @@ export class Store extends EventEmitter {
     const sha256 = createHash("sha256")
       .update(await readFile(pdfPath))
       .digest("hex");
-    const sidecarPath = await migrateSidecar(pdfPath);
     const paper = await loadPaper(pdfPath);
+    const open = () => this.#openFile(pdfPath, paper, sha256, metadata);
+    if (!review) return open();
+    return withImportLock(this, async () => {
+      await checkDuplicate(this, {
+        pdfPath, sha256, title: metadata.title || paper.title, originalTitle: paper.title,
+        bibliography: metadata.bibliography, zotero: metadata.zotero,
+      }, review.confirmation);
+      return open();
+    });
+  }
+  async #openFile(pdfPath, paper, sha256, metadata) {
+    const sidecarPath = await migrateSidecar(pdfPath);
     let document;
     try {
       document = await this.readPath(sidecarPath);
@@ -355,9 +427,13 @@ export class Store extends EventEmitter {
       openedAt: now(),
       ...(metadata.zotero ? { zotero: metadata.zotero } : {}),
     });
-    if (metadata.bibliography && !document.document.bibliography) {
+    const bibliography = document.document.bibliography;
+    if (metadata.bibliography && (!bibliography ||
+        (!bibliography.publicationDate && metadata.bibliography.publicationDate))) {
       await this.mutate(document.document.id, (current) => {
         current.document.bibliography ||= metadata.bibliography;
+        if (metadata.bibliography.publicationDate)
+          current.document.bibliography.publicationDate ||= metadata.bibliography.publicationDate;
       });
       document = await this.read(document.document.id);
     }
@@ -447,15 +523,19 @@ export class Store extends EventEmitter {
     }
   }
   async mutate(paperId, fn) {
+    let publicationDateChanged = false;
     const result = await this.withPaperLock(paperId, async (entry) => {
       const doc = await this.readPath(entry.sidecarPath);
+      const publicationDate = sortablePublicationDate(doc.document.bibliography);
       const value = await fn(doc);
       doc.revision++;
       doc.updatedAt = now();
       await atomicWrite(entry.sidecarPath, doc, true);
+      publicationDateChanged = publicationDate !== sortablePublicationDate(doc.document.bibliography);
       return value;
     });
     this.emit("change", paperId);
+    if (publicationDateChanged) this.emit("library");
     return result;
   }
   async annotate(paperId, input) {
