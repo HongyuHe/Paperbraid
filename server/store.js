@@ -166,6 +166,7 @@ export async function atomicWrite(file, value, backup = false) {
       if (e.code !== "ENOENT") throw e;
     });
   await rename(temp, file);
+  if (process.platform === "win32") return;
   const directory = await open(path.dirname(file), "r");
   try {
     await directory.sync();

@@ -42,7 +42,7 @@ Example paper: [NetNomos (NSDI 2026)](https://www.usenix.org/conference/nsdi26/p
 
 The **Paperbraid Importer** saves the PDF and citation details from the page you're viewing. It supports arXiv, ACM Digital Library, KiltHub, Figshare, author pages, and direct PDF links.
 
-1. Open `chrome://extensions`, turn on <kbd>Developer mode</kbd>, and click <kbd>Load unpacked</kbd>. Select the [extension](extension/) folder in Paperbraid or the extracted contents of the [standalone Chrome ZIP](https://github.com/HongyuHe/Paperbraid/releases/download/v0.6/Paperbraid-v0.6-chrome.zip). The same ZIP works on all three platforms.
+1. Open `chrome://extensions`, turn on <kbd>Developer mode</kbd>, and click <kbd>Load unpacked</kbd>. Select the [extension](extension/) folder in Paperbraid or the extracted contents of the [standalone Chrome ZIP](https://github.com/HongyuHe/Paperbraid/releases/download/v0.6.1/Paperbraid-v0.6.1-chrome.zip). The same ZIP works on all three platforms.
 2. In Paperbraid, go to <kbd>Settings</kbd> and click <kbd>Copy pairing key</kbd> under **Chrome importer**. Pin **Paperbraid Importer** in Chrome, open its <kbd>Connection settings</kbd>, paste the key, and click <kbd>Pair extension</kbd>.
 3. On any paper page, click <kbd>Save to Paperbraid</kbd>. Pick a folder under <kbd>Save to</kbd> or click <kbd>Open in Paperbraid</kbd> to start reading. The importer remembers your last folder.
 

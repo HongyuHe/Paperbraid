@@ -35,3 +35,21 @@ jobs:
       - run: npm run test:browser
       - run: npm run test:reader-actions
       - run: npm run test:responses
+
+  windows-storage:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: node --test --test-name-pattern="notes and highlights persist|region crops contain" tests/store.test.js

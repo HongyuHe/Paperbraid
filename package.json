@@ -1,6 +1,6 @@
 {
   "name": "paperbraid",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "license": "MIT",
   "description": "A local PDF reader for anchored annotations and conversations with Codex and Claude Code",
   "type": "module",
