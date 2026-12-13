@@ -9,6 +9,8 @@
 
 Tired of whole-paper AI summaries and the hassle of pointing a separate chat to the exact passage/figure/formula you mean? **Paperbraid** keeps reading and asking questions together in one place, so you can dig into a paper interactively without bouncing between apps. Highlight a sentence or draw a box around a figure, hit <kbd>Ask agent</kbd>, and Paperbraid sends the selection (plus the surrounding paragraph and section) to your agent. The answer shows up right beside what you're reading.
 
+**Use your existing ChatGPT or Claude subscription without an API key.** If your plan includes Codex or Claude Code, you can [connect that agent to Paperbraid](#connect-an-agent). Your plan's usage limits apply.
+
 ## Download and run
 
 [Download Paperbraid](https://github.com/HongyuHe/Paperbraid/releases/latest) for your operating system and processor. Extract the entire archive and keep the files together. The app includes Node.js, the PDF renderer, and the Chrome importer.
@@ -36,7 +38,17 @@ On page 2, click <kbd>Region</kbd> (or press <kbd>R</kbd>), draw a box around th
 - **Open your own PDF:** Run `./braid open "/path/to/paper.pdf"` in any writable folder (Paperbraid saves annotations next to the file), or drag a PDF into the <kbd>Library</kbd> tab to work on a copy.
 - **Open the library:** Run `./braid` (defaults to `http://127.0.0.1:4317`). Stop the background server anytime with `./braid stop`.
 - **Shorter CLI:** Run `npm link` once to use `braid` anywhere, or just stick with `./braid` from this repo.
-- **Connect an agent:** Run `./braid install-skill` and use `$braid` in Codex or `/braid` in Claude Code. You can also let Paperbraid launch a signed-in agent CLI on demand. [Agent setup](docs/agent-setup.md)
+
+### Connect an agent
+
+Sign in to [Codex](https://developers.openai.com/codex/auth/) with your ChatGPT account or [Claude Code](https://code.claude.com/docs/en/authentication) with your Claude account. Paperbraid uses the agent's existing sign-in. If you've configured the agent to use an API key, separate API charges may apply.
+
+Open <kbd>Agent idle</kbd> at the bottom of the annotation sidebar to choose how the agent answers.
+
+- Select <kbd>Codex CLI</kbd> or <kbd>Claude Code CLI</kbd> to have Paperbraid run the installed command-line tool only when you submit a question.
+- Select <kbd>Current agent via skill</kbd> to have your chat answer questions from the reader. Run `./braid install-skill` (Windows `.\braid.cmd install-skill`) once, then start a new chat and use `$braid` in Codex or `/braid` in Claude Code.
+
+See [Working with agents](docs/agent-setup.md) for setup examples.
 
 ## Features
 
