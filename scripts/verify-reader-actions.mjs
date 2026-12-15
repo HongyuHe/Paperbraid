@@ -62,8 +62,18 @@ async function checkAnnotationWidth() {
   await divider.press("ArrowRight");
   assert.equal(await width(), initial + 125);
   await page.setViewportSize({ width: 870, height: 960 });
-  await page.waitForFunction(() => document.querySelector(".right-sidebar").clientWidth < 400);
+  await page.waitForFunction(() => {
+    const reader = document.querySelector(".reader-scroll");
+    const padding = getComputedStyle(reader.querySelector(".reader-pages"));
+    const available = reader.clientWidth - parseFloat(padding.paddingLeft) - parseFloat(padding.paddingRight);
+    return document.querySelector(".right-sidebar").clientWidth < 400 &&
+      Math.abs(reader.querySelector(".pdf-page").clientWidth - available) <= 1;
+  });
   assert.ok((await page.locator(".reader-scroll").boundingBox()).width >= 310);
+  // Deliver a pending scroll before ResizeObserver measures the wider window.
+  await page.locator(".reader-scroll").evaluate((reader) => {
+    window.addEventListener("resize", () => reader.dispatchEvent(new Event("scroll")), { once: true });
+  });
   await page.setViewportSize({ width: 1280, height: 960 });
   await page.waitForFunction((expected) => document.querySelector(".right-sidebar").offsetWidth === expected, initial + 125);
   await divider.dblclick();

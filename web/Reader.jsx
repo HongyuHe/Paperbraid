@@ -171,22 +171,21 @@ export default function Reader({
     else if (link.destination) navigateReference(link.destination);
   }
   function capturePosition() {
-    if (!scroll.current || resizingAnnotations) return;
-    const { scrollTop, scrollLeft } = scroll.current;
-    // A resize can put the desired position past the scroll limit of a short PDF.
+    const viewport = scroll.current;
+    if (!viewport || resizingAnnotations) return;
+    // The browser can clamp scrolling before ResizeObserver updates the PDF layout.
+    if (viewport.clientWidth !== size.width || viewport.clientHeight !== size.height) return;
+    const { scrollTop, scrollLeft } = viewport;
     if (applied.current.top === scrollTop && applied.current.left === scrollLeft) return;
     applied.current.top = scrollTop;
     applied.current.left = scrollLeft;
-    const pages = [...scroll.current.querySelectorAll(".pdf-page")].map(
+    const pages = [...viewport.querySelectorAll(".pdf-page")].map(
       (el) => ({
         number: Number(el.dataset.page),
         ...el.getBoundingClientRect().toJSON(),
       }),
     );
-    const position = readingPosition(
-      pages,
-      scroll.current.getBoundingClientRect(),
-    );
+    const position = readingPosition(pages, viewport.getBoundingClientRect());
     if (position) {
       if (position.page !== location.current.page)
         callbacks.current.onPage(position.page);
