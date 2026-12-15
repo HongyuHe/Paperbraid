@@ -782,7 +782,9 @@ function Thread({
             {message.responseSelections?.length > 0 && <ResponseQuotes selections={message.responseSelections} onView={viewResponseSelection} />}
             {message.text && message.text !== message.error && (
               <div className={message.role === "assistant" ? "agent-response-body" : undefined} data-response-message={isSelectableResponse(message) ? message.id : undefined}>
-                <MarkdownContent onPaperLink={onPaperLink}>{message.text}</MarkdownContent>
+                <MarkdownContent onPaperLink={onPaperLink} flashLinks={message.role === "assistant"}>
+                  {message.text}
+                </MarkdownContent>
               </div>
             )}
             {message.role === "assistant" &&

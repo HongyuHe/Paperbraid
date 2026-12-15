@@ -24,7 +24,10 @@ try {
   const paperId = paper.document.id;
   let annotation = await service.store.annotate(paperId, { kind: "text", note: "Response selection test", submit: true, anchor: { page: 1, rects: [{ x: .1, y: .25, width: .5, height: .04 }], quote: { exact: "A packet follows" } } });
   const [first] = await service.store.pending(paperId);
-  const firstAnswer = "The controller **installs rules** in the flow table.\n\nEach rule has a matching condition and an action. The packet follows the matching action.\n\nOne more paragraph provides enough context for the quoted response.";
+  const { locationLinks, pageLinkTemplate } = await requestPacket(service.store, paperId, first.id);
+  const linkTo = (label) => locationLinks.find((link) => link.label === label).href;
+  const firstAnswer = "The controller **installs rules** in the flow table.\n\nEach rule has a matching condition and an action. The packet follows the matching action.\n\n" +
+    `See [Figure 1](${linkTo("Figure 1")}), [the formula](${linkTo("Equation 1")}), [§2](${linkTo("2 A path model")}), and [page 3](${pageLinkTemplate.replace("PAGE", "3")}).`;
   await service.store.reply(paperId, first.id, firstAnswer);
   const second = await service.store.ask(paperId, annotation.id, { text: "Show a formula and a table." });
   const secondAnswer = "A model uses $x^2 + y^2$ as an example.\n\nThe second response uses **formatted text**, `inline_code`, and [a link](https://example.org).\n\n1. First item\n2. Second item\n\n| Name | Value |\n| --- | --- |\n| A | 1 |\n\n```text\ncode_with_underscores\n```\n\nA &amp; B. <custom>literal HTML</custom>\n\n$$\n\\frac{a}{b}\n$$\n\n![Diagram](https://example.org/diagram.png)";
@@ -70,6 +73,51 @@ try {
   const popup = page.getByRole("dialog", { name: "Reply to selected response", exact: true });
   const sourceQuestionCount = (await service.store.read(paperId)).requests.length;
   await open();
+  const reference = (name) => body(first.messageId).getByRole("link", { name, exact: true });
+  const flash = page.locator(".reference-flash");
+  const index = await (await page.request.get(`${service.url}/api/papers/${paperId}/index`)).json();
+  async function checkFlash(number, rect) {
+    const marker = page.locator(`.pdf-page[data-page="${number}"] .reference-flash`);
+    await marker.waitFor({ timeout: 5000 });
+    assert.equal(await flash.count(), 1);
+    const bounds = await marker.evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      const sheet = element.closest(".pdf-page").getBoundingClientRect();
+      const viewport = element.closest(".reader-scroll").getBoundingClientRect();
+      return {
+        visible: box.top >= viewport.top && box.top < viewport.bottom && box.right > viewport.left && box.left < viewport.right,
+        x: (box.x - sheet.x) / sheet.width, y: (box.y - sheet.y) / sheet.height,
+        width: box.width / sheet.width, height: box.height / sheet.height,
+      };
+    });
+    assert.ok(bounds.visible);
+    for (const key of ["x", "y", "width", "height"]) assert.ok(Math.abs(bounds[key] - rect[key]) < .001, key);
+  }
+  const figure = index.references.targets.find((target) => target.label === "Figure 1");
+  await reference("Figure 1").click();
+  await checkFlash(2, figure.rect);
+  const firstFlash = await flash.elementHandle();
+  await reference("Figure 1").click();
+  await checkFlash(2, figure.rect);
+  assert.equal(await firstFlash.evaluate((element) => element.isConnected), false);
+  await reference("the formula").click();
+  await checkFlash(2, index.references.targets.find((target) => target.label === "Equation 1").rect);
+  await flash.waitFor({ state: "detached", timeout: 3500 });
+  await page.getByTitle("Zoom in", { exact: true }).click();
+  assert.equal(await flash.count(), 0);
+  await reference("§2").click();
+  await checkFlash(1, index.pages[0].items.find((item) => item.text === "2 A path model").rect);
+  await page.getByTitle("Next page", { exact: true }).click();
+  assert.equal(await flash.count(), 0);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await reference("page 3").click();
+  await checkFlash(3, { x: 0, y: 0, width: 1, height: 1 });
+  assert.equal(await flash.evaluate((element) => getComputedStyle(element).opacity), "1");
+  await flash.waitFor({ state: "detached", timeout: 3500 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.getByTitle("Fit to width", { exact: true }).click();
+  assert.equal((await service.store.read(paperId)).annotations.length, 1);
+  checks.push("Agent links flash the figure, equation, heading or page after navigation, restart on repeat clicks and clear on timeout or ordinary navigation, including with reduced motion");
   await page.locator("#followup").fill("Keep this unsent question.");
   await select(first.messageId, "controller installs rules");
   await page.getByRole("button", { name: "Reply to selection", exact: true }).click();

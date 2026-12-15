@@ -11,6 +11,7 @@ export default function MarkdownContent({
   className = "",
   compact = false,
   onPaperLink,
+  flashLinks = false,
 }) {
   return (
     <div className={`markdown-content ${className}${compact ? " compact" : ""}`}>
@@ -38,7 +39,9 @@ export default function MarkdownContent({
                     event.shiftKey || event.altKey || event.defaultPrevented
                   ) return;
                   event.preventDefault();
-                  onPaperLink(link.paperId, link.position);
+                  onPaperLink(link.paperId, flashLinks
+                    ? { ...link.position, flashLabel: event.currentTarget.textContent.trim() }
+                    : link.position);
                 }}
               >
                 {children}

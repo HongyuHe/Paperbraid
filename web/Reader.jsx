@@ -8,6 +8,7 @@ import React, {
 import * as pdfjs from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { clampRect, overlap } from "../shared/geometry.js";
+import { answerReferenceRect } from "./answer-reference.js";
 import ReferencePreview, { textReferenceLinks } from "./ReferencePreview.jsx";
 import SelectionColors, { colorValues } from "./ColorPicker.jsx";
 import AnnotationHighlights from "./AnnotationHighlights.jsx";
@@ -36,6 +37,7 @@ export default function Reader({
   onDraft,
   mode,
   zoom,
+  resizingAnnotations,
   jump,
   searchHits,
   activeHit,
@@ -66,6 +68,7 @@ export default function Reader({
   }, [capturedRange]);
   const location = useRef({ page: 1, y: 0, x: 0.5 });
   const applied = useRef({ jump: null, layout: null });
+  const [flash, setFlash] = useState(null);
   const callbacks = useRef({ onPage, onPosition, onScale });
   callbacks.current = { onPage, onPosition, onScale };
   const [pdf, setPdf] = useState(null);
@@ -168,7 +171,12 @@ export default function Reader({
     else if (link.destination) navigateReference(link.destination);
   }
   function capturePosition() {
-    if (!scroll.current) return;
+    if (!scroll.current || resizingAnnotations) return;
+    const { scrollTop, scrollLeft } = scroll.current;
+    // A resize can put the desired position past the scroll limit of a short PDF.
+    if (applied.current.top === scrollTop && applied.current.left === scrollLeft) return;
+    applied.current.top = scrollTop;
+    applied.current.left = scrollLeft;
     const pages = [...scroll.current.querySelectorAll(".pdf-page")].map(
       (el) => ({
         number: Number(el.dataset.page),
@@ -239,12 +247,22 @@ export default function Reader({
   }, []);
   useLayoutEffect(() => {
     if (!scroll.current) return;
-    const layout = `${zoom}:${size.width}:${size.availableWidth}:${size.height}:${uiTextSize}`;
+    const layout = `${zoom}:${size.width}:${size.availableWidth}:${size.height}:${uiTextSize}:${resizingAnnotations}`;
     const newJump = jump && jump.stamp !== applied.current.jump;
     if (!newJump && applied.current.layout === layout) return;
+    const rect = newJump && jump.flashLabel != null
+      ? answerReferenceRect(jump, index, paper.outline)
+      : null;
+    if (newJump) {
+      setFlash(jump.flashLabel == null ? null : { page: jump.page, stamp: jump.stamp, rect });
+    }
     const position = {
       ...(newJump
-        ? { page: jump.page, y: jump.y || 0, x: jump.x ?? 0.5 }
+        ? {
+            page: jump.page,
+            y: rect?.y ?? jump.y ?? 0,
+            x: rect ? rect.x + rect.width / 2 : jump.x ?? 0.5,
+          }
         : location.current),
       ...(zoom === "fit" ? { x: 0.5 } : {}),
     };
@@ -264,8 +282,10 @@ export default function Reader({
       },
     );
     scroll.current.scrollTo({ ...offsets, behavior: "instant" });
-    capturePosition();
-  }, [jump, zoom, size, uiTextSize, index.pages.length]);
+    applied.current.top = scroll.current.scrollTop;
+    applied.current.left = scroll.current.scrollLeft;
+    callbacks.current.onPosition?.(position);
+  }, [jump, zoom, size, uiTextSize, resizingAnnotations, index.pages.length]);
   function selectedPdfText() {
     return pdfSelectionPages(pagesElement.current).map(({ layer, quote }) => {
       const page = Number(layer.closest("[data-page]").dataset.page);
@@ -360,7 +380,9 @@ export default function Reader({
             key={`${paper.document.id}-${info.number}`}
             pdf={pdf}
             info={info}
+            flash={flash?.page === info.number ? flash : null}
             scale={scaleFor(info)}
+            resizing={resizingAnnotations && zoom === "fit"}
             mode={mode}
             annotations={marks.filter((a) => a.anchor.page === info.number)}
             selected={selected}
@@ -407,10 +429,28 @@ export default function Reader({
   );
 }
 
+function ReferenceFlash({ ready, style }) {
+  const [phase, setPhase] = useState("waiting");
+  useEffect(() => {
+    if (ready && phase === "waiting") setPhase("visible");
+  }, [ready, phase]);
+  if (phase !== "visible") return null;
+  return (
+    <div
+      aria-hidden="true"
+      className={style ? "reference-flash" : "reference-flash page-flash"}
+      style={style}
+      onAnimationEnd={() => setPhase("done")}
+    />
+  );
+}
+
 function Page({
   pdf,
   info,
+  flash,
   scale,
+  resizing,
   mode,
   annotations,
   selected,
@@ -456,8 +496,10 @@ function Page({
     observer.observe(container.current);
     return () => observer.disconnect();
   }, []);
+  // Stretch the current canvas during the drag and rasterize at the final width.
+  const renderScale = resizing ? null : scale;
   useEffect(() => {
-    if (!visible || !pdf) return;
+    if (!visible || !pdf || !renderScale) return;
     let cancelled = false;
     let rendering;
     let layer;
@@ -465,7 +507,7 @@ function Page({
     const work = async () => {
       const page = await pdf.getPage(info.number);
       if (cancelled) return;
-      const viewport = page.getViewport({ scale });
+      const viewport = page.getViewport({ scale: renderScale });
       const outputScale = Math.min(
         window.devicePixelRatio || 1,
         2,
@@ -527,7 +569,7 @@ function Page({
       rendering?.cancel();
       layer?.cancel();
     };
-  }, [visible, pdf, scale, info.number, references]);
+  }, [visible, pdf, renderScale, info.number, references]);
   const position = (r) => ({
     left: `${r.x * 100}%`,
     top: `${r.y * 100}%`,
@@ -688,6 +730,13 @@ function Page({
         <canvas ref={canvas} className={rendered ? "" : "unrendered"} />
         {!rendered && <div className="page-loading">Page {info.number}</div>}
         <div className="annotation-highlights">
+          {flash && (
+            <ReferenceFlash
+              key={flash.stamp}
+              ready={visible && rendered}
+              style={flash.rect && position(flash.rect)}
+            />
+          )}
           <AnnotationHighlights
             annotations={annotations}
             draftParts={draftParts}

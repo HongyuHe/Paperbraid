@@ -31,6 +31,8 @@ Hit **Preview** to see rendered text and math. `Enter` continues a list (press i
 
 ## Follow a discussion
 
+Click a paper link in an agent's answer to jump to the source. Paperbraid briefly highlights the referenced heading, passage, figure, table, or equation. If the link identifies only a page, the page edge lights up. These highlights disappear without adding an annotation.
+
 Click any highlight to pick up its thread. To try a different opening question, edit the original note and hit **Save & restart**—older answers stay tucked away in the history selector. Click **Delete question** to remove a single turn; any late answer arriving after a deletion or cancellation gets ignored.
 
 Highlight part of an agent's reply to bring up its quick menu:
@@ -44,6 +46,8 @@ Submitted questions keep their quoted text and context even if you later delete 
 Click **All annotations** to jump back to the full list, where you can filter by color, open/resolved status, **Unanswered**, or **Unread replies** (read status is stored per browser). You can export a paper's annotations and all current/archived threads as Markdown or JSON from the reader or CLI. [Export commands](cli.md#exports-and-context)
 
 ## Navigate the paper
+
+Drag the left edge of the annotations sidebar to make more room for the paper or the conversation. Paperbraid remembers the width in this browser. Double-click the divider to reset it. With the divider focused, use the left and right arrow keys to resize or press Enter to reset.
 
 - **Tabs:** Switch papers from the tab bar. Closing a tab doesn't remove the paper from your library, and open tabs and scroll positions are restored per browser.
 - **View & search:** Use the page controls, zoom, **Fit width**, or `Cmd/Ctrl+F` to search text. **Settings → UI text size** scales the interface without changing PDF zoom, and you can switch between Light, Dark, and System themes.

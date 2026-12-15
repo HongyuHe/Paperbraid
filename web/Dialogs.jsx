@@ -410,6 +410,8 @@ export function MembershipDialog({
 
 export function FolderDialog({
   folder,
+  action,
+  busy,
   initialPaperIds,
   papers,
   onClose,
@@ -419,12 +421,36 @@ export function FolderDialog({
   const [name, setName] = useState(folder?.name || "");
   const [description, setDescription] = useState(folder?.description || "");
   const [chosen, setChosen] = useState(folder?.paperIds || initialPaperIds || []);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const renaming = action === "rename";
+  const nameInput = useRef(null);
+  useEffect(() => {
+    if (renaming) nameInput.current?.select();
+  }, [renaming]);
+  if (action === "delete" || confirmDelete) {
+    const cancel = action === "delete" ? onClose : () => setConfirmDelete(false);
+    return (
+      <Modal key="delete" title="Delete folder?" onClose={cancel}>
+        <p className="dialog-intro folder-delete-message">
+          Delete <strong>{folder.name}</strong>? Its papers, annotations, and chats will stay in your library.
+        </p>
+        <div className="dialog-actions">
+          <button className="button secondary" disabled={busy} onClick={cancel}>Cancel</button>
+          <button className="button secondary danger" disabled={busy} onClick={() => onDelete(folder.id)}>
+            <Trash2 size={15} /> Delete folder
+          </button>
+        </div>
+      </Modal>
+    );
+  }
+  const title = renaming ? "Rename folder" : folder ? "Edit folder" : "Create a folder";
   return (
-    <Modal title={folder ? "Edit folder" : "Create a folder"} onClose={onClose}>
+    <Modal title={title} onClose={onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          onSave(folder?.id, { name, description, paperIds: chosen });
+          if (busy || !name.trim()) return;
+          onSave(folder?.id, renaming ? { name: name.trim() } : { name, description, paperIds: chosen });
         }}
       >
         <label className="field-label" htmlFor="folder-name">
@@ -432,22 +458,28 @@ export function FolderDialog({
         </label>
         <input
           id="folder-name"
+          ref={nameInput}
+          maxLength={120}
           className="full-input"
           placeholder="e.g. Network verification"
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
-        <label className="field-label" htmlFor="folder-description">
-          Description <span className="muted">optional</span>
-        </label>
-        <input
-          id="folder-description"
-          className="full-input"
-          placeholder="What connects these papers?"
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-        />
-        {papers.length > 0 && (
+        {!renaming && (
+          <>
+            <label className="field-label" htmlFor="folder-description">
+              Description <span className="muted">optional</span>
+            </label>
+            <input
+              id="folder-description"
+              className="full-input"
+              placeholder="What connects these papers?"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+            />
+          </>
+        )}
+        {!renaming && papers.length > 0 && (
           <>
             <div className="field-label">Papers</div>
             <div className="membership-list compact">
@@ -471,17 +503,23 @@ export function FolderDialog({
           </>
         )}
         <div className="dialog-actions">
-          {folder && (
+          {renaming && (
+            <button type="button" className="button secondary" disabled={busy} onClick={onClose}>
+              Cancel
+            </button>
+          )}
+          {folder && !renaming && (
             <button
               type="button"
               className="text-button danger"
-              onClick={() => onDelete(folder.id)}
+              disabled={busy}
+              onClick={() => setConfirmDelete(true)}
             >
               <Trash2 size={14} /> Delete folder
             </button>
           )}
-          <button className="button primary" disabled={!name.trim()}>
-            {folder ? "Save folder" : "Create folder"}
+          <button className="button primary" disabled={busy || !name.trim()}>
+            {renaming ? "Save name" : folder ? "Save folder" : "Create folder"}
           </button>
         </div>
       </form>

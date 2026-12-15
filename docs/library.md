@@ -8,7 +8,7 @@ When you open a local PDF, drop a file, or import from Zotero or Chrome, Paperbr
 
 Use **Sort by** to order cards or rows by title, date added, publication date, or page count. Paperbraid remembers the sort order across the library and its folders. Publication dates come from saved citation metadata, so a paper may have a full date, just a year, or no date. Papers without a date stay below dated papers.
 
-Click **+** next to **Folders** to create a folder. Use **Edit folder** to rename it, change its contents, or delete it. Deleting a folder keeps the papers and their discussions in **All papers**.
+Click <kbd>+</kbd> next to **Folders** to create a folder. Click <kbd>…</kbd> beside a folder in the sidebar to rename it, manage its papers, or delete it. If the folder contains papers, you can also choose <kbd>Use in Codex</kbd> or <kbd>Export BibTeX</kbd>. Deleting a folder keeps its papers, annotations, and chats in **All papers**.
 
 Click the folder icon on a card or list row, or click **Folders** in the reader. For several papers, check their boxes and click **Manage folders**. Check or uncheck a folder to update membership immediately. A dash means the folder contains some of the selected papers. Choose **New folder** to start a folder with those papers already selected.
 

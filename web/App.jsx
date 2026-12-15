@@ -25,7 +25,6 @@ import {
   LoaderCircle,
   Maximize2,
   Minus,
-  MoreHorizontal,
   MousePointer2,
   PanelLeft,
   Pencil,
@@ -34,13 +33,14 @@ import {
   Search,
   Settings,
   Sparkles,
+  Trash2,
   X,
 } from "lucide-react";
 import { api, download, send } from "./api.js";
 import SyncDialog from "./SyncDialog.jsx";
 import PaperCollection from "./PaperCollection.jsx";
 import CitationsDialog from "./CitationsDialog.jsx";
-import ReaderMenu from "./ReaderMenu.jsx";
+import ActionMenu from "./ActionMenu.jsx";
 import { paperMatchesQuery } from "../shared/library-search.js";
 import { DEFAULT_PAPER_SORT, PAPER_SORT_OPTIONS, sortPapers } from "../shared/library-sort.js";
 import { readPaperLocation } from "../shared/paper-links.js";
@@ -51,6 +51,7 @@ import {
 import { applyTheme, readTheme } from "./theme.js";
 import { UI_TEXT_SIZE } from "./storage.js";
 import Reader, { searchPaper } from "./Reader.jsx";
+import AnnotationSidebar from "./AnnotationSidebar.jsx";
 import Annotations, { Draft, ProviderSelect } from "./Annotations.jsx";
 import {
   ContextDialog,
@@ -157,6 +158,7 @@ export default function App() {
   useEffect(() => setPaperQuery(""), [folderId]);
   const [tab, setTab] = useState("outline");
   const [sidebar, setSidebar] = useState(true);
+  const [resizingAnnotations, setResizingAnnotations] = useState(false);
   const [modal, setModal] = useState(null);
   const [selectedPaperIds, setSelectedPaperIds] = useState([]);
   const [error, setError] = useState("");
@@ -382,14 +384,14 @@ export default function App() {
     return () => document.removeEventListener("keydown", key);
   }, [paper, modal, exportOpen]);
   const hits = useMemo(() => searchPaper(index, query), [index, query]);
-  function go(pageNumber, y = 0, x = 0.5) {
+  function go(pageNumber, y = 0, x = 0.5, flashLabel) {
     if (!paper) return;
     const n = Math.max(
       1,
       Math.min(paper.document.pageCount, Number(pageNumber) || 1),
     );
     setPage(n);
-    setJump({ page: n, y, x, stamp: performance.now() });
+    setJump({ page: n, y, x, flashLabel, stamp: performance.now() });
   }
   function goHit(n) {
     if (!hits.length) return;
@@ -440,7 +442,7 @@ export default function App() {
   }
   async function openPaper(id, destination = null) {
     if (activePaper.current === id) {
-      if (destination) go(destination.page, destination.y, destination.x);
+      if (destination) go(destination.page, destination.y, destination.x, destination.flashLabel);
       return;
     }
     const sequence = ++openSequence.current;
@@ -707,16 +709,13 @@ export default function App() {
     }));
   }
   async function deleteFolder(id) {
-    if (
-      !window.confirm(
-        "Delete this folder? Its papers and annotations will be kept.",
-      )
-    )
-      return;
     if (await mutate(() => api(`/groups/${id}`, { method: "DELETE" }))) {
-      await refreshLibrary();
-      if (folderId === id) home();
+      if (folderId === id) {
+        if (activePaper.current) setFolderId(null);
+        else home();
+      }
       setModal(null);
+      await refreshLibrary();
     }
   }
   async function renamePaper(paperId, title) {
@@ -850,10 +849,15 @@ export default function App() {
           ))}
         </div>
         {paper && (
-          <ReaderMenu
-            onOpen={() => setModal({ type: "open" })}
-            onSettings={() => setModal({ type: "settings" })}
-            onSync={() => setModal({ type: "sync" })}
+          <ActionMenu
+            className="reader-menu"
+            label="Reader menu"
+            menuLabel="Reader actions"
+            items={[
+              [Plus, "Open paper", () => setModal({ type: "open" })],
+              [Settings, "Settings", () => setModal({ type: "settings" })],
+              [Cloud, "Sync", () => setModal({ type: "sync" })],
+            ]}
           />
         )}
         <button
@@ -1045,15 +1049,31 @@ export default function App() {
                   </button>
                 </div>
                 {library.folders.map((g) => (
-                  <button
-                    key={g.id}
-                    className={`library-nav ${g.id === folderId ? "active" : ""}`}
-                    onClick={() => home(g.id)}
-                  >
-                    <Folder size={15} />
-                    <span>{g.name}</span>
-                    <small>{g.paperIds.length}</small>
-                  </button>
+                  <div className={`folder-row ${g.id === folderId ? "active" : ""}`} key={g.id}>
+                    <button
+                      className="library-nav"
+                      aria-current={g.id === folderId ? "page" : undefined}
+                      title={g.name}
+                      onClick={() => home(g.id)}
+                    >
+                      <Folder size={15} />
+                      <span>{g.name}</span>
+                      <small>{g.paperIds.length}</small>
+                    </button>
+                    <ActionMenu
+                      className="folder-menu"
+                      label={`Folder actions for ${g.name}`}
+                      items={[
+                        [Pencil, "Rename folder", () => setModal({ type: "folder", folder: g, action: "rename" })],
+                        [FolderPlus, "Manage papers", () => setModal({ type: "folder", folder: g })],
+                        ...(g.paperIds.length ? [
+                          [Sparkles, "Use in Codex", () => setModal({ type: "context", folder: g })],
+                          [Download, "Export BibTeX", () => setModal({ type: "citations", folderIds: [g.id] })],
+                        ] : []),
+                        [Trash2, "Delete folder", () => setModal({ type: "folder", folder: g, action: "delete" })],
+                      ]}
+                    />
+                  </div>
                 ))}
                 {!library.folders.length && (
                   <p className="sidebar-description">No folders</p>
@@ -1234,6 +1254,7 @@ export default function App() {
                   onDraft={collectSelection}
                   mode={mode}
                   zoom={zoom}
+                  resizingAnnotations={resizingAnnotations}
                   uiTextSize={uiTextSize}
                   jump={jump}
                   searchHits={hits}
@@ -1447,7 +1468,7 @@ export default function App() {
           )}
         </main>
         {paper && (
-          <aside className="right-sidebar" aria-label="Annotations">
+          <AnnotationSidebar leftOpen={sidebar} onResizing={setResizingAnnotations}>
             <div className="annotations-header">
               <div>
                 <h2>
@@ -1560,7 +1581,7 @@ export default function App() {
                 </div>
               </div>
             </details>
-          </aside>
+          </AnnotationSidebar>
         )}
       </div>
       {loading && paper && index && (
@@ -1665,6 +1686,8 @@ export default function App() {
       {modal?.type === "folder" && (
         <FolderDialog
           folder={modal.folder}
+          action={modal.action}
+          busy={busy}
           initialPaperIds={modal.paperIds}
           papers={library.papers}
           onClose={() => setModal(null)}
@@ -1693,7 +1716,7 @@ export default function App() {
       {modal?.type === "context" && (
         <ContextDialog
           paper={paper}
-          folder={folder}
+          folder={modal.folder || folder}
           folders={library.folders}
           onClose={() => setModal(null)}
           onError={fail}

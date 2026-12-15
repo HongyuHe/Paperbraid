@@ -6,6 +6,7 @@ import { annotationColor } from "../shared/colors.js";
 import { paperMatchesQuery } from "../shared/library-search.js";
 import { sortPapers } from "../shared/library-sort.js";
 import { paperLocationHref, readPaperLink } from "../shared/paper-links.js";
+import { answerReferenceRect } from "../web/answer-reference.js";
 import { requestPacket, exportMarkdown } from "../server/context.js";
 import { startServer } from "../server/app.js";
 import { Store } from "../server/store.js";
@@ -66,6 +67,42 @@ test("paper links carry a page and optional position, and external PDF links sta
   });
   assert.equal(readPaperLink("/?paper=test-paper&page=0", origin), null);
   assert.equal(readPaperLink(`https://example.test${href}`, origin), null);
+});
+
+test("agent links prefer coordinates and resolve named references only on the linked page", () => {
+  const table = { x: 0.524381, y: 0.379245, width: 0.4, height: 0.25 };
+  const index = {
+    references: { targets: [
+      { id: "table:1", type: "table", number: "1", page: 1, rect: table },
+      { id: "figure:2", type: "figure", number: "2", page: 2, rect: table },
+    ] },
+    pages: [{ items: [] }],
+  };
+  const resolve = (flashLabel, x = 0.5, y = 0) =>
+    answerReferenceRect({ page: 1, x, y, flashLabel }, index, []);
+  assert.deepEqual(resolve("the results", 0.5244, 0.3792), table);
+  assert.deepEqual(resolve("Table 1, p. 1"), table);
+  assert.equal(resolve("Figure 2"), null);
+  assert.equal(resolve("PDF page 1"), null);
+  const point = resolve("detail", 0.99, 0.995);
+  assert.ok(point.x < 0.99 && point.x + point.width === 1);
+  assert.ok(point.y < 0.995 && point.y + point.height === 1);
+});
+
+test("answer links highlight split heading text without spilling into a neighboring column", () => {
+  const outline = [{ title: "3.1 End-to-end View", page: 1, x: 0.52, y: 0.4 }];
+  const items = [
+    { text: "Other column", rect: { x: 0.08, y: 0.4, width: 0.39, height: 0.016 } },
+    { text: "3.1", rect: { x: 0.52, y: 0.4, width: 0.02, height: 0.016 } },
+    { text: "End-to-end View", rect: { x: 0.55, y: 0.4, width: 0.2, height: 0.016 } },
+  ];
+  const index = { pages: [{ items }] };
+  const link = { page: 1, x: 0.5, y: 0, flashLabel: "§3.1, p. 1" };
+  const rect = answerReferenceRect(link, index, outline);
+  assert.equal(rect.x, 0.52);
+  assert.equal(rect.x + rect.width, 0.75);
+  assert.equal(answerReferenceRect({ ...link, flashLabel: "§3" }, index, outline), null);
+  assert.deepEqual(answerReferenceRect({ ...link, x: 0.6, y: 0.41 }, index, outline), rect);
 });
 
 test("annotation colors group legacy and Zotero swatches with their named colors", () => {
