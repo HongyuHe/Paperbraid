@@ -25,6 +25,7 @@
     "test:responses": "./scripts/node-run scripts/verify-response-selections.mjs"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@napi-rs/canvas": "^1.2.1",
     "chokidar": "^5.0.0",
     "commander": "^14.0.2",

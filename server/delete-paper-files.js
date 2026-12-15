@@ -126,8 +126,8 @@ export async function deletePaperFiles(home, entry, library) {
   const packets = await cachedRequests(home, entry, requestIds);
   for (const folder of packets) {
     for (const name of await readdir(folder)) {
-      if (/^(?:prompt\.md|paper-id|region(?:-\d+)?\.png)$/.test(name))
-        await unlink(path.join(folder, name));
+      if (/^(?:prompt\.md|paper-id|region(?:-\d+)?\.png|lookup-[a-f0-9-]{36}\.json)$/.test(name))
+        await unlink(path.join(folder, name)).catch(missing);
     }
     await rmdir(folder).catch((error) => {
       if (!["ENOENT", "ENOTEMPTY", "EEXIST"].includes(error.code)) throw error;

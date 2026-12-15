@@ -28,9 +28,22 @@ Use `poll --once` for an immediate check, or set a timeout so it returns an idle
 
 ## Use an on-demand CLI
 
-Install and sign in to `codex` or `claude` first, pick it in the sidebar (with an optional model name), and ask away. Paperbraid runs Codex via `codex exec` in its read-only sandbox with native image inputs, and runs Claude Code with text/image blocks and tools disabled. Each call gets the relevant thread history.
+Install and sign in to `codex` or `claude` first. Open <kbd>Agent idle</kbd> at the bottom of the annotation sidebar, choose <kbd>Codex CLI</kbd> or <kbd>Claude Code CLI</kbd>, and optionally specify a model. Each question includes your selection, the surrounding text, the paper outline, any selected images, and the relevant thread history.
 
 Up to two managed requests can run at once. Cancelling kills the process, and failed or interrupted replies show a **Retry** button. If the server can't find your CLI on `PATH`, point to it with `PAPERBRAID_CODEX_BIN` or `PAPERBRAID_CLAUDE_BIN`.
+
+### Look up evidence elsewhere in the paper
+
+Highlight a claim in the introduction and ask “Which assumption does the appendix use to prove this?” Both CLI modes can search the current PDF and read the relevant pages. The agent gets links it can cite so you can jump straight to the evidence in Paperbraid.
+
+Paperbraid starts a local, read-only MCP server for each submitted CLI question. It offers two tools that operate on the current PDF's extracted text.
+
+- `search_paper` finds a word or phrase and returns short excerpts from up to eight matching pages at a time.
+- `read_page` returns up to 8,000 characters from a PDF page, counting from page 1. The agent can request the next part of a long page.
+
+Paperbraid keeps the page index local. Only the passages the agent retrieves are added to the initial context, and they count toward model usage. Neither tool can open other papers, browse files, or run commands. If the evidence is in a scan or an image-only table, use <kbd>Region</kbd> to include a crop.
+
+Claude Code runs with its built-in tools disabled and only the Paperbraid MCP server configured. Codex runs in its read-only sandbox with shell access and web search disabled. Paperbraid uses `codex exec --ignore-user-config` to keep personal MCP servers out of these runs. Codex keeps its saved login but skips user configuration such as custom providers. If your CLI lacks this flag, update Codex or use <kbd>Current agent via skill</kbd> to work in your own session.
 
 ## Bring papers into a chat
 
