@@ -1,8 +1,11 @@
 import { spawn } from "node:child_process";
-import { readFile } from "node:fs/promises";
+import { readFile, rm } from "node:fs/promises";
 import readline from "node:readline";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { requestPacket } from "./context.js";
+
+const lookupScript = fileURLToPath(new URL("./paper-lookup.js", import.meta.url));
 
 export function buildInvocation(
   provider,
@@ -16,6 +19,10 @@ export function buildInvocation(
       "claude",
   } = {},
 ) {
+  const lookup = packet.lookupPath && {
+    command: process.execPath,
+    args: [lookupScript, packet.lookupPath],
+  };
   if (provider === "codex") {
     const args = [
       "exec",
@@ -27,6 +34,20 @@ export function buildInvocation(
       'approval_policy="never"',
       "--ephemeral",
     ];
+    if (lookup) {
+      // Codex merges MCP overrides with user servers unless we isolate this run.
+      args.push(
+        "--ignore-user-config",
+        "-c", "features.shell_tool=false",
+        "-c", "features.view_image=false",
+        "-c", "features.multi_agent=false",
+        "-c", "features.image_generation=false",
+        "-c", "features.apps=false",
+        "-c", "features.plugins=false",
+        "-c", 'web_search="disabled"',
+        "-c", `mcp_servers={paperbraid={command=${JSON.stringify(lookup.command)},args=${JSON.stringify(lookup.args)},required=true}}`,
+      );
+    }
     if (packet.model) args.push("--model", packet.model);
     for (const image of packet.images) args.push("--image", image);
     args.push("-");
@@ -46,8 +67,11 @@ export function buildInvocation(
     "",
     "--strict-mcp-config",
     "--mcp-config",
-    '{"mcpServers":{}}',
+    JSON.stringify({ mcpServers: lookup ? { paperbraid: lookup } : {} }),
   ];
+  if (lookup) {
+    args.push("--allowedTools", "mcp__paperbraid__search_paper", "mcp__paperbraid__read_page");
+  }
   if (packet.model) args.push("--model", packet.model);
   return { command: claude, args };
 }
@@ -93,13 +117,11 @@ export class AgentRunner {
         (r) => r.provider !== "manual" && r.status === "queued",
       );
       for (const request of requests) {
-        if (this.running.size >= 2) break;
+        if (this.closed || this.running.size >= 2) break;
         if (this.running.has(request.id)) continue;
-        this.running.set(request.id, {
-          paperId: request.paperId,
-          process: null,
-        });
-        this.run(request).finally(() => {
+        const job = { paperId: request.paperId, process: null };
+        this.running.set(request.id, job);
+        job.finished = this.run(request).finally(() => {
           this.running.delete(request.id);
           this.pump().catch(() => {});
         });
@@ -111,13 +133,16 @@ export class AgentRunner {
   async run(request) {
     let process;
     let timer;
+    let lookupPath;
     try {
       if (!(await this.store.claimRequest(request.paperId, request.id))) return;
       const packet = await requestPacket(
         this.store,
         request.paperId,
         request.id,
+        { withLookup: true },
       );
+      lookupPath = packet.lookupPath;
       if (this.closed || this.running.get(request.id)?.cancelled) return;
       const invocation = buildInvocation(request.provider, packet);
       process = this.spawnProcess(invocation.command, invocation.args, {
@@ -240,6 +265,11 @@ export class AgentRunner {
         .catch(() => {});
     } finally {
       clearTimeout(timer);
+      if (lookupPath) {
+        await rm(lookupPath, { force: true }).catch((error) =>
+          console.warn("Could not remove temporary paper text", error.message),
+        );
+      }
     }
   }
   stop(requestId) {
@@ -254,7 +284,9 @@ export class AgentRunner {
     this.closed = true;
     this.store.off("change", this.onChange);
     this.store.off("paper-removed", this.onRemoved);
+    const pending = [];
     for (const [requestId, job] of this.running) {
+      pending.push(job.finished);
       this.stop(requestId);
       await this.store
         .requestStatus(job.paperId, requestId, "failed", {
@@ -263,5 +295,6 @@ export class AgentRunner {
         })
         .catch(() => {});
     }
+    await Promise.all(pending);
   }
 }

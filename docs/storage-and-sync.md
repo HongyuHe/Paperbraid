@@ -10,7 +10,7 @@ Moving a paper and its discussions to another computer only takes two files: the
 | `article.pdf.paperbraid.json.bak` | Previous sidecar revision kept automatically on write. |
 | `~/.paperbraid/library.json` and `groups.json` | Paper registry, local paths, and folder memberships. Paperbraid keeps the filename `groups.json` for compatibility with existing libraries and sync repositories. |
 | `~/.paperbraid/papers/` | PDFs copied via browser upload, Chrome import, or sync download. PDFs opened by path or from local Zotero stay where they are. |
-| `~/.paperbraid/contexts/` and `requests/` | Context bundles, request prompts, and extracted region crops for agents. |
+| `~/.paperbraid/contexts/` and `requests/` | Context bundles, request prompts, and extracted region crops for agents. CLI questions also use a temporary, page-numbered text file in `requests/` that Paperbraid removes when the run ends. |
 | Browser storage | Per-browser UI settings, open tabs, reading positions, read status, and drafts. |
 
 Set `PAPERBRAID_HOME` to use a separate library folder (just make sure the server, CLI, and agents all use the same value). Sidecars always live next to each PDF regardless of library location, so copy a PDF to a temp folder if you want to experiment without touching your real notes.

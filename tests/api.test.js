@@ -291,6 +291,9 @@ test("permanent deletion removes only this paper's files, backups, chats and mem
   const queued = (await store.pending(paperId))[0];
   const packet = (await request("/papers/" + paperId + "/requests/" + queued.id)).data;
   assert.match(await readFile(packet.promptPath, "utf8"), /An answer to delete/);
+  const abandonedLookup = path.join(path.dirname(packet.promptPath), `lookup-${crypto.randomUUID()}.json`);
+  await writeFile(abandonedLookup, "interrupted paper lookup");
+  files.push(abandonedLookup);
   files.push(packet.promptPath, path.join(path.dirname(packet.promptPath), "paper-id"));
   const legacyCache = path.join(store.home, "requests", "previously-deleted-question");
   await mkdir(legacyCache);
@@ -396,9 +399,11 @@ test("deleting a paper cancels queued questions and stops its running agent", as
   const [jobId] = agents.running.keys();
   const prompt = path.join(store.home, "requests", jobId, "prompt.md");
   assert.ok((await readFile(prompt)).length > 0);
+  assert.ok((await readdir(path.dirname(prompt))).some((name) => name.startsWith("lookup-")));
   assert.equal((await request(`/papers/${paperId}`, { permanent: true }, "DELETE")).response.status, 200);
   await waitUntil(() => agents.running.size === 0);
   await assert.rejects(readFile(prompt), { code: "ENOENT" });
+  await assert.rejects(readdir(path.dirname(prompt)), { code: "ENOENT" });
   await assert.rejects(readFile(entry.sidecarPath), { code: "ENOENT" });
 });
 
@@ -630,7 +635,7 @@ test("reading, notes, groups, and preparing context never spawn an agent", async
   assert.equal((await service.store.pending()).length, 0);
 });
 
-test("Codex and Claude adapters attach figure images and persist completed answers", async (t) => {
+test("Codex and Claude adapters attach figure images, offer lookup and remove temporary text after answering", async (t) => {
   const fake = path.resolve("tests/fake-agent.cjs");
   const saved = [
     process.env.PAPERBRAID_CODEX_BIN,
@@ -644,7 +649,7 @@ test("Codex and Claude adapters attach figure images and persist completed answe
     if (saved[1]) process.env.PAPERBRAID_CLAUDE_BIN = saved[1];
     else delete process.env.PAPERBRAID_CLAUDE_BIN;
   });
-  const { store, request, paperId } = await serviceFor(t);
+  const { store, request, paperId, service } = await serviceFor(t);
   for (const provider of ["codex", "claude"]) {
     const result = await request(`/papers/${paperId}/annotations`, {
       ...regionAnnotation,
@@ -657,6 +662,10 @@ test("Codex and Claude adapters attach figure images and persist completed answe
       return a.threads[0].messages[1]?.state === "complete" ? a : null;
     });
     assert.match(a.threads[0].messages[1].text, /with 1 image/);
+    await waitUntil(() => service.agents.running.size === 0);
+    const folder = path.join(store.home, "requests", a.threads[0].messages[1].requestId);
+    assert.match(await readFile(path.join(folder, "prompt.md"), "utf8"), /search_paper.*read_page/);
+    assert.deepEqual((await readdir(folder)).sort(), ["paper-id", "prompt.md", "region-1.png"]);
   }
 });
 
@@ -667,7 +676,7 @@ test("failed agent calls can be retried and running calls can be cancelled", asy
     if (saved) process.env.PAPERBRAID_CODEX_BIN = saved;
     else delete process.env.PAPERBRAID_CODEX_BIN;
   });
-  const { store, request, paperId } = await serviceFor(t);
+  const { store, request, paperId, service } = await serviceFor(t);
   const failed = await request(`/papers/${paperId}/annotations`, {
     ...textAnnotation,
     note: "Please simulate a failure.",
@@ -707,6 +716,10 @@ test("failed agent calls can be retried and running calls can be cancelled", asy
         (r) => r.id === running.id && r.status === "running",
       ),
   );
+  await waitUntil(() => service.agents.running.size === 0);
+  for (const id of [failure.id, running.id]) {
+    assert.deepEqual((await readdir(path.join(store.home, "requests", id))).sort(), ["paper-id", "prompt.md"]);
+  }
 });
 
 test("Zotero import handles personal and group libraries, multiple PDFs, and local file URLs", async (t) => {
