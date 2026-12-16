@@ -1,9 +1,11 @@
 import { readFile, stat } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { createCanvas, DOMMatrix, ImageData, Path2D } from "@napi-rs/canvas";
 import { normalizeText, unionRects, overlap } from "../shared/geometry.js";
 import { AppError } from "./schema.js";
+import { embeddedTitle, pdfBibliography, printedTitle } from "./pdf-citation.js";
 
 Object.assign(globalThis, { DOMMatrix, ImageData, Path2D });
 const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
@@ -89,11 +91,31 @@ export async function titleFromPdf(bytes, filename) {
   try {
     pdf = await openPdf(bytes);
     const metadata = await pdf.getMetadata().catch(() => ({}));
-    return metadata.info?.Title?.trim() || firstPageTitle(await readPage(pdf, 1), filename);
+    const title = embeddedTitle(metadata);
+    if (title) return title;
+    const page = await readPage(pdf, 1);
+    return printedTitle(page) || firstPageTitle(page, filename);
   } catch {
     throw new AppError("This file is not a readable PDF.");
   } finally {
     await pdf?.loadingTask.destroy();
+  }
+}
+
+export async function readCitation(file, sha256) {
+  const bytes = await readFile(file);
+  if (createHash("sha256").update(bytes).digest("hex") !== sha256)
+    throw new AppError("The PDF has changed since import.", 409);
+  const pdf = await openPdf(bytes);
+  try {
+    const first = await readPage(pdf, 1);
+    const metadata = await pdf.getMetadata().catch(() => ({}));
+    const pages = [first];
+    if (pdf.numPages > 1 && first.lines.some((l) => l.rect.y > 0.88 && /\bVol(?:ume)?\b/i.test(l.text)))
+      pages.push(await readPage(pdf, pdf.numPages));
+    return { fields: pdfBibliography(metadata, pages), text: first.text };
+  } finally {
+    await pdf.loadingTask.destroy();
   }
 }
 
@@ -204,11 +226,13 @@ export async function loadPaper(file) {
       } else outline.push(entry);
     }
     outline.sort((a, b) => a.page - b.page || a.order - b.order || a.y - b.y);
+    const bibliography = pdfBibliography(metadata, pages);
     return {
       pdf,
       pages,
       outline,
-      title: metadata.info?.Title?.trim() || firstPageTitle(pages[0], file),
+      title: bibliography.title || firstPageTitle(pages[0], file),
+      bibliography,
       pageCount: pdf.numPages,
     };
   })();

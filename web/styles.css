@@ -631,10 +631,14 @@ h1 {
 }
 .citation-scope { display: grid; grid-template-columns: minmax(140px, 2fr) minmax(180px, 3fr); gap: 16px; max-height: 260px; overflow-y: auto; }
 .citation-scope fieldset { min-width: 0; border: 1px solid var(--line); padding: 12px; border-radius: 6px; }
+.citation-scope fieldset:only-child { grid-column: 1 / -1; }
 .citation-scope legend { padding: 0 5px; }
 .citation-scope label { align-items: flex-start; margin: 0 0 12px; overflow-wrap: anywhere; }
 .citation-scope .citation-folder-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; }
 .citation-folder-row small { white-space: nowrap; }
+.citation-lookup { display: flex; gap: 9px; align-items: flex-start; margin: 16px 0; cursor: pointer; }
+.citation-lookup input { width: 17px; height: 17px; flex-shrink: 0; accent-color: var(--accent); }
+.citation-lookup small { display: block; margin-top: 4px; }
 .bibtex-output { min-height: 220px; margin-top: 16px; resize: vertical; font-family: ui-monospace, monospace; }
 .citation-warnings { padding: 12px; margin-top: 14px; border: 1px solid var(--line); border-radius: 6px; }
 .citation-warnings ul { margin: 8px 0 0; padding-left: 20px; }

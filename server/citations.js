@@ -1,20 +1,11 @@
 import { z } from "zod";
 import { AppError } from "./schema.js";
-import { loadPaper } from "./pdf.js";
+import { isDeepStrictEqual } from "node:util";
+import { readCitation } from "./pdf.js";
+import { searchCitation } from "./citation-search.js";
 import { LocalZotero } from "./zotero-local.js";
-
-const text = z.string().trim().max(3000).default("");
-export const bibliographySchema = z.object({
-  title: text,
-  titleSource: z.enum(["metadata", "fallback", "user"]).optional(),
-  typeSource: z.enum(["metadata", "fallback"]).optional(),
-  authors: z.array(z.object({ given: text, family: text, literal: text })).max(500).default([]),
-  year: z.string().regex(/^(?:\d{4})?$/).default(""),
-  publicationDate: z.string().trim().max(3000).optional(),
-  type: z.enum(["article", "inproceedings", "book", "phdthesis", "misc"]).default("misc"),
-  journal: text, booktitle: text, volume: text, number: text, pages: text,
-  publisher: text, doi: text, url: text, eprint: text,
-});
+import { bibliographySchema, mergeBibliography, missingFields, usableTitle } from "./bibliography.js";
+export { bibliographySchema } from "./bibliography.js";
 
 export function zoteroBibliography(data) {
   return bibliographySchema.parse({
@@ -50,7 +41,8 @@ export function bibtexEntry(data, id) {
     year: b.year, journal: bibEscape(b.journal), booktitle: bibEscape(b.booktitle),
     volume: bibEscape(b.volume), number: bibEscape(b.number),
     pages: bibEscape(b.pages.replace(/[–—]|(?<!-)-(?!-)/g, "--")),
-    publisher: bibEscape(b.publisher), doi: bibVerbatim(b.doi), url: bibVerbatim(b.url),
+    publisher: bibEscape(b.publisher), isbn: bibEscape(b.isbn || ""), numpages: b.numpages && !b.pages ? bibEscape(b.numpages) : "",
+    doi: bibVerbatim(b.doi), url: bibVerbatim(b.url),
     eprint: bibVerbatim(b.eprint), archivePrefix: b.eprint ? "arXiv" : "",
   };
   return `@${b.type}{${key},\n${Object.entries(fields).filter(([, value]) => value)
@@ -68,71 +60,55 @@ export class Citations {
     this.local = local;
     this.fetchMetadata = fetchMetadata;
   }
-  async metadata(doc, entry, inventory, warnings = []) {
-    const zotero = doc.document.zotero;
-    const record = inventory?.records.find((r) => r.key === zotero?.attachmentKey && r.library === zotero?.library);
-    let data = doc.document.bibliography || record?.bibliography;
-    if (!data && zotero) {
-      try {
-        const response = await this.fetchMetadata(`http://localhost:23119/api/${zotero.library}/items/${encodeURIComponent(zotero.parentKey)}`, { signal: AbortSignal.timeout(2000) });
-        if (response.ok) data = zoteroBibliography((await response.json()).data);
-      } catch {}
-    }
-    if (!data?.authors?.length || !data?.year || data.titleSource === "fallback" || data.typeSource === "fallback" ||
-        (data.type === "article" && !data.journal) || (data.type === "inproceedings" && !data.booktitle)) {
-      let doi = data?.doi || data?.url?.match(/doi\.org\/(10\.[^?#]+)/)?.[1];
-      let inferredTitles;
-      if (!doi) {
+  async metadata(doc, entry, inventory, warnings, online, unavailable) {
+    const { id, sha256, bibliography, zotero } = doc.document;
+    let data = { ...bibliography };
+    if (zotero && missingFields(data).length) {
+      const record = inventory?.records.find((r) => r.key === zotero.attachmentKey && r.library === zotero.library);
+      if (record?.bibliography) data = mergeBibliography(data, record.bibliography);
+      else if (zotero.parentKey) {
         try {
-          if (!doc.document.sha256) throw new Error("The original PDF fingerprint is unavailable.");
-          await this.store.verifySource(doc.document.id);
-          const paper = await loadPaper(entry.pdfPath);
-          doi = paper.pages[0]?.text.match(/\b10\.\d{4,9}\/[\w.()/;:-]+/i)?.[0]?.replace(/[.,;]+$/, "");
-          inferredTitles = [paper.title, doc.document.title, data?.titleSource !== "fallback" && data?.title].filter(Boolean);
-        } catch {
-          warnings.push(`${doc.document.title}: the PDF is unavailable or changed; only saved citation metadata is used.`);
-        }
-      }
-      if (doi) {
-        try {
-          const response = await this.fetchMetadata(`https://api.crossref.org/works/${encodeURIComponent(doi)}`, { signal: AbortSignal.timeout(5000) });
-          if (response.ok) {
-            const { message: m } = await response.json();
-            const normalizedTitle = (title) => String(title || "").replace(/<[^>]*>/g, "").normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
-            if (inferredTitles && !inferredTitles.some((title) => normalizedTitle(title) === normalizedTitle(m.title?.[0]))) {
-              warnings.push(`${doc.document.title}: the PDF's DOI resolved to a different title; its metadata was not used.`);
-              return bibliographySchema.parse({ ...data, title: data?.title || doc.document.title });
-            }
-            const crossref = bibliographySchema.parse({
-              title: m.title?.[0] || "",
-              authors: (m.author || []).map((a) => ({ given: a.given || "", family: a.family || "", literal: a.name || "" })),
-              year: String(m.published?.["date-parts"]?.[0]?.[0] || ""),
-              type: m.type === "journal-article" ? "article" : m.type === "proceedings-article" ? "inproceedings" : "misc",
-              journal: m.type === "journal-article" ? m["container-title"]?.[0] || "" : "",
-              booktitle: m.type === "proceedings-article" ? m["container-title"]?.[0] || "" : "",
-              volume: m.volume || "", number: m.issue || "", pages: m.page || "",
-              publisher: m.publisher || "", doi: m.DOI || doi, url: m.URL || "",
-            });
-            data ||= {};
-            if (data.titleSource === "fallback" && crossref.title) {
-              data.title = crossref.title;
-              data.titleSource = "metadata";
-            }
-            if (data.typeSource === "fallback" && crossref.type !== "misc") {
-              data.type = crossref.type;
-              data.typeSource = "metadata";
-            }
-            for (const [field, value] of Object.entries(crossref)) {
-              if (!data[field] || (Array.isArray(data[field]) && !data[field].length)) data[field] = value;
-            }
-          }
+          const response = await this.fetchMetadata(`http://localhost:23119/api/${zotero.library}/items/${encodeURIComponent(zotero.parentKey)}`, { signal: AbortSignal.timeout(2000) });
+          if (response.ok) data = mergeBibliography(data, zoteroBibliography((await response.json()).data));
         } catch {}
       }
     }
-    return bibliographySchema.parse({ ...data, title: data?.title || doc.document.title });
+    let doiHint;
+    let verified = false;
+    if (missingFields(data).length && sha256) {
+      try {
+        const { fields, text } = await readCitation(entry.pdfPath, sha256);
+        verified = true;
+        data = mergeBibliography(data, fields);
+        doiHint = text.match(/\b10\.\d{4,9}\/[\w.()/;:-]+/i)?.[0]?.replace(/[.,;]+$/, "");
+      } catch {
+        if (!data.doi) warnings.push(`${doc.document.title}: the PDF is unavailable or changed. Using saved metadata.`);
+      }
+    }
+    if (online && missingFields(data).length && (verified || data.doi)) {
+      data = await searchCitation(data, { fetchMetadata: this.fetchMetadata, doiHint, warnings, unavailable });
+    }
+    if (sha256 && Object.keys(data).length && !isDeepStrictEqual(data, bibliography)) {
+      try {
+        await this.store.mutate(id, (current) => {
+          if (current.document.id !== id || current.document.sha256 !== sha256 ||
+              !isDeepStrictEqual(current.document.bibliography, bibliography))
+            throw new Error("Citation changed during export.");
+          current.document.bibliography = data;
+        });
+      } catch {
+        warnings.push(`${doc.document.title}: could not save the updated citation. The export is still available.`);
+      }
+    }
+    if (!data.title || (data.titleSource === "fallback" && usableTitle(doc.document.title))) {
+      data.title = doc.document.originalTitle || doc.document.title;
+      data.titleSource = "fallback";
+    }
+    return bibliographySchema.parse(data);
   }
   async export(input) {
     const scope = z.object({
+      online: z.boolean().default(true),
       paperIds: z.array(z.string().uuid()).max(500).default([]),
       groupIds: z.array(z.string().uuid()).max(100).default([]),
     }).strict().parse(input);
@@ -153,17 +129,21 @@ export class Citations {
       }
       return { entry, doc };
     }));
-    const inventory = docs.some(({doc}) => doc.document.zotero && !doc.document.bibliography)
+    const inventory = docs.some(({ doc }) => doc.document.zotero && missingFields(doc.document.bibliography || {}).length)
       ? await this.local.inventory().catch(() => null) : null;
     const entries = [];
-    for (const {doc, entry} of docs) {
-      const meta = await this.metadata(doc, entry, inventory, warnings);
-      const missing = [!meta.authors.length && "authors", !meta.year && "year", meta.titleSource === "fallback" && "verified title",
-        meta.typeSource === "fallback" && "publication type", meta.type === "article" && !meta.journal && "journal",
-        meta.type === "inproceedings" && !meta.booktitle && "conference/proceedings"].filter(Boolean);
-      if (missing.length) warnings.push(`${meta.title}: missing ${missing.join(" and ")}.`);
+    const searches = [];
+    const unavailable = new Set();
+    const list = new Intl.ListFormat("en");
+    for (const { doc, entry } of docs) {
+      const meta = await this.metadata(doc, entry, inventory, warnings, scope.online, unavailable);
+      const missing = missingFields(meta);
+      if (missing.length) {
+        const index = warnings.push(`${meta.title}: missing ${list.format(missing)}.`) - 1;
+        if (usableTitle(meta.title)) searches.push({ index, title: meta.title });
+      }
       entries.push(bibtexEntry(meta, doc.document.id));
     }
-    return { bibtex: entries.join("\n\n") + "\n", count: entries.length, warnings };
+    return { bibtex: entries.join("\n\n") + "\n", count: entries.length, warnings, searches };
   }
 }

@@ -1,4 +1,5 @@
 import { EventEmitter } from "node:events";
+import { isDeepStrictEqual } from "node:util";
 import { createHash, randomUUID } from "node:crypto";
 import {
   access,
@@ -30,6 +31,7 @@ import { snapshotResponseSelections } from "./response-selections.js";
 import { MAX_RESPONSE_SELECTIONS } from "../shared/response-selections.js";
 import { defaultHome, migrateLibrary, migrateSidecar } from "./migration.js";
 import { enrichAnchor, forgetPdf, loadPaper } from "./pdf.js";
+import { mergeBibliography } from "./bibliography.js";
 import { deletePaperFiles } from "./delete-paper-files.js";
 import { checkDuplicate, withImportLock } from "./imports.js";
 import {
@@ -363,6 +365,8 @@ export class Store extends EventEmitter {
       .update(await readFile(pdfPath))
       .digest("hex");
     const paper = await loadPaper(pdfPath);
+    const fields = mergeBibliography(metadata.bibliography, paper.bibliography);
+    if (Object.keys(fields).length) metadata = { ...metadata, bibliography: fields };
     const open = () => this.#openFile(pdfPath, paper, sha256, metadata);
     if (!review) return open();
     return withImportLock(this, async () => {
@@ -429,12 +433,9 @@ export class Store extends EventEmitter {
       ...(metadata.zotero ? { zotero: metadata.zotero } : {}),
     });
     const bibliography = document.document.bibliography;
-    if (metadata.bibliography && (!bibliography ||
-        (!bibliography.publicationDate && metadata.bibliography.publicationDate))) {
+    if (metadata.bibliography && !isDeepStrictEqual(mergeBibliography(bibliography, metadata.bibliography), bibliography)) {
       await this.mutate(document.document.id, (current) => {
-        current.document.bibliography ||= metadata.bibliography;
-        if (metadata.bibliography.publicationDate)
-          current.document.bibliography.publicationDate ||= metadata.bibliography.publicationDate;
+        current.document.bibliography = mergeBibliography(current.document.bibliography, metadata.bibliography);
       });
       document = await this.read(document.document.id);
     }

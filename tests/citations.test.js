@@ -47,7 +47,7 @@ test("Zotero metadata maps conference citations and excludes editors", () => {
 test("group and individual citation scopes deduplicate with stable keys and preserve annotations", async (t) => {
   const f = await setup(t);
   const g = await f.groups.save(null, { name: "Seminar papers", paperIds: [f.paperId] });
-  await f.store.mutate(f.paperId, (doc) => { doc.document.bibliography = { title: "Original citation title", authors: [{ family: "Hè", given: "Hongyu" }], year: "2026" }; });
+  await f.store.mutate(f.paperId, (doc) => { doc.document.bibliography = { title: "Original citation title", authors: [{ family: "Hè", given: "Hongyu" }], year: "2026", type: "article", journal: "Journal" }; });
   await f.store.renamePaper(f.paperId, "My reading title");
   const before = await f.store.read(f.paperId);
   const citations = new Citations(f.store, f.groups, { fetchMetadata: () => { throw Error("No network expected"); } });
@@ -77,7 +77,7 @@ test("offline PDFs still export title-only citations with explicit warnings", as
   const citations = new Citations(f.store, f.groups, { fetchMetadata: async () => { throw Error("offline"); } });
   const result = await citations.export({ paperIds: [f.paperId] });
   assert.equal(result.count, 1);
-  assert.match(result.warnings[0], /missing authors and year/);
+  assert.match(result.warnings[0], /missing authors, year, publication type, and venue/);
   assert.doesNotMatch(result.bibtex, /author =|year =/);
 });
 
@@ -97,6 +97,8 @@ test("unresolved type and venue are enriched even when title, authors and year a
   assert.match(result.bibtex, /booktitle = \{A conference\}/);
   assert.deepEqual(result.warnings, []);
   const offline = new Citations(f.store, f.groups, { fetchMetadata: async () => { throw Error("Offline"); } });
+  assert.equal((await offline.export({ paperIds: [f.paperId] })).bibtex, result.bibtex);
+  await f.store.mutate(f.paperId, (doc) => { doc.document.bibliography = bibliography; });
   assert.match((await offline.export({ paperIds: [f.paperId] })).warnings[0], /publication type/);
   await f.store.mutate(f.paperId, (doc) => { doc.document.bibliography.type = "article"; doc.document.bibliography.typeSource = "metadata"; });
   assert.match((await offline.export({ paperIds: [f.paperId] })).warnings[0], /journal/);

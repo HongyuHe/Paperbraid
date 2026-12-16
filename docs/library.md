@@ -16,7 +16,11 @@ For example, you can add NetNomos to both **NSDI 2026** and **Neuro-symbolic net
 
 To build a bibliography, click **Export BibTeX** and select folders, individual papers, or both. Each paper appears once, even if several folders include it. Review any flagged fields before copying or downloading a `.bib` file.
 
-Citations pull from saved publisher or Zotero metadata. If fields are missing, Paperbraid can check your local Zotero library or look up a DOI via Crossref. Double-check fallback titles, authors, and dates before citing them in a paper.
+When you save a PDF, Paperbraid looks for the title, authors, year, and venue in its embedded metadata and on its first page. It can read the **ACM Reference Format** block and some journal footers. It combines these details with the publisher or Zotero record. Your library nickname stays separate from the citation title.
+
+For papers already in your library, click **Generate BibTeX**. Paperbraid checks the original PDF for missing fields and saves recovered details in its sidecar. The next export can reuse them offline. Your annotations and conversations stay intact.
+
+**Look up missing details online** is on by default. For an incomplete citation, Paperbraid can send a DOI or title to Crossref, DBLP, and OpenAlex. These services receive no PDF, notes, or chat history. Clear the checkbox for local lookup only. If several records match or a field is still missing, review the warning and use **Search Google Scholar** to check the title yourself.
 
 ## Import from Zotero Desktop
 

@@ -3,7 +3,7 @@ import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypt
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
-import { bibliographySchema } from "./citations.js";
+import { bibliographySchema, mergeBibliography } from "./bibliography.js";
 import { AppError } from "./schema.js";
 import { loadPaper, titleFromPdf } from "./pdf.js";
 import { checkDuplicate, withImportLock } from "./imports.js";
@@ -115,7 +115,8 @@ export async function connectorRouter(store, groups, { figshareFetch = fetch } =
             throw new AppError(`The existing copy of “${entry.title}” is unavailable and could not be restored. Reopen its original PDF with its sidecar in Paperbraid, then retry. Existing files and annotations have been preserved.`, 409);
           }
         }
-        await loadPaper(entry.pdfPath);
+        const paper = await loadPaper(entry.pdfPath);
+        metadata.bibliography = mergeBibliography(metadata.bibliography, paper.bibliography);
       }
       const reused = Boolean(document);
       if (!document) {
@@ -139,20 +140,7 @@ export async function connectorRouter(store, groups, { figshareFetch = fetch } =
       }
       const id = document.document.id;
       await store.mutate(id, (doc) => {
-        const bibliography = doc.document.bibliography || {};
-        const incoming = metadata.bibliography;
-        if (bibliography.titleSource === "fallback" && incoming.title && incoming.titleSource !== "fallback") {
-          bibliography.title = incoming.title;
-          bibliography.titleSource = incoming.titleSource || "metadata";
-        }
-        if (bibliography.typeSource === "fallback" && (incoming.typeSource === "metadata" || (incoming.type !== "misc" && incoming.typeSource !== "fallback"))) {
-          bibliography.type = incoming.type;
-          bibliography.typeSource = incoming.typeSource || "metadata";
-        }
-        for (const [key, value] of Object.entries(metadata.bibliography)) {
-          if ((!bibliography[key] || (Array.isArray(bibliography[key]) && !bibliography[key].length)) && value)
-            bibliography[key] = value;
-        }
+        const bibliography = mergeBibliography(doc.document.bibliography, metadata.bibliography);
         bibliography.title ||= doc.document.title;
         doc.document.bibliography = bibliography;
         doc.document.webSource ||= { url: metadata.sourceUrl, pdfUrl: metadata.pdfUrl };

@@ -10,6 +10,10 @@ export default function CitationsDialog({ papers, folders, initialPapers = [], i
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+  const [online, setOnline] = useState(() => {
+    try { return localStorage.getItem("paperbraid-citation-lookup") !== "false"; }
+    catch { return true; }
+  });
   const ids = new Set([...paperIds, ...folders.filter((g) => folderIds.includes(g.id)).flatMap((g) => g.paperIds)]);
   function toggle(id, selected, setter) {
     setter(selected.includes(id) ? selected.filter((value) => value !== id) : [...selected, id]);
@@ -20,7 +24,7 @@ export default function CitationsDialog({ papers, folders, initialPapers = [], i
     setBusy(true);
     setError("");
     setCopied(false);
-    try { setResult(await send("/citations", { paperIds, groupIds: folderIds })); }
+    try { setResult(await send("/citations", { paperIds, groupIds: folderIds, online })); }
     catch (error) { setError(error.message); }
     finally { setBusy(false); }
   }
@@ -34,11 +38,22 @@ export default function CitationsDialog({ papers, folders, initialPapers = [], i
         <input type="checkbox" checked={paperIds.includes(p.id)} onChange={() => toggle(p.id, paperIds, setPaperIds)} />{p.title}
       </label>)}</fieldset>
     </div>
-    <div className="draft-actions"><span>{ids.size} unique {ids.size === 1 ? "paper" : "papers"}</span><button className="button primary" disabled={busy || !ids.size} onClick={generate}>{busy ? "Preparing citations…" : "Generate BibTeX"}</button></div>
+    <label className="citation-lookup">
+      <input type="checkbox" checked={online} disabled={busy} onChange={(event) => {
+        setOnline(event.target.checked);
+        try { localStorage.setItem("paperbraid-citation-lookup", String(event.target.checked)); } catch {}
+      }} />
+      <span>Look up missing details online<small>Send only the title or DOI to Crossref, DBLP, and OpenAlex.</small></span>
+    </label>
+    <div className="draft-actions"><span>{ids.size} {ids.size === 1 ? "paper" : "papers"}</span><button className="button primary" disabled={busy || !ids.size} onClick={generate}>{busy ? "Preparing citations…" : "Generate BibTeX"}</button></div>
     {error && <p className="form-error" role="alert">{error}</p>}
     {result && <>
-      {result.warnings.length > 0 && <div className="citation-warnings" role="status"><strong>Review incomplete citations</strong><ul>{result.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul></div>}
-      <textarea className="full-input bibtex-output" aria-label="BibTeX citations" value={result.bibtex} readOnly spellCheck={false} />
+      {result.warnings.length > 0 && <div className="citation-warnings" role="status"><strong>Review citations</strong><ul>{result.warnings.map((warning, index) => {
+        const search = result.searches?.find((item) => item.index === index);
+        return <li key={index}>{warning} {search && <a target="_blank" rel="noreferrer"
+          href={`https://scholar.google.com/scholar?q=${encodeURIComponent('"' + search.title + '"')}`}>Search Google Scholar</a>}</li>;
+      })}</ul></div>}
+      <textarea className="full-input bibtex-output" aria-label="BibTeX citations" rows={Math.min(16, result.bibtex.split("\n").length + 2)} value={result.bibtex} readOnly spellCheck={false} />
       <div className="draft-actions">
         <button className="button secondary" onClick={async () => {
           try { await navigator.clipboard.writeText(result.bibtex); setCopied(true); }

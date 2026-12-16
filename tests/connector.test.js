@@ -145,7 +145,7 @@ test("web imports store metadata, group membership and preserve discussions on d
   assert.deepEqual(after.requests, before.requests);
   assert.equal(after.document.title, "My title");
   assert.equal(after.document.bibliography.authors[0].family, "Lovelace");
-  const exported = await fetch(`${f.s.url}/api/citations`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ groupIds: [group.id] }) });
+  const exported = await fetch(`${f.s.url}/api/citations`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ groupIds: [group.id], online: false }) });
   assert.match((await exported.json()).bibtex, /Lovelace, Ada/);
 });
 

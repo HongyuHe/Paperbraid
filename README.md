@@ -98,7 +98,7 @@ Click <kbd>Preview changes</kbd> to review PDFs, annotations, chat history, and 
 
 ### Export BibTeX
 
-Even if you rename a paper to **NetNomos** in your library, BibTeX export keeps the full title and authors from Zotero. Click <kbd>Copy BibTeX</kbd> for a quick paste, or <kbd>Download .bib</kbd> for a whole folder.
+Paperbraid saves citation details from the PDF, including printed ACM references, alongside metadata from Zotero or the publisher. Renaming a paper in the library keeps its full citation title. Click <kbd>Generate BibTeX</kbd> to fill in missing details for older papers, then <kbd>Copy BibTeX</kbd> or <kbd>Download .bib</kbd> for your selection.
 
 ![Dark BibTeX export dialog with the generated NSDI conference citation and copy and download buttons](docs/images/bibtex-dark.png)
 
@@ -127,7 +127,9 @@ Switch to **Light** (or **System**) theme anytime under <kbd>Settings</kbd>.
 
 Every highlight, location, and discussion lives in a JSON sidecar right next to the PDF. Keep the two files together and your threads will always reopen in the exact same spot, even after the agent chat is gone.
 
-Reading and highlighting stay completely local. Submitting a question sends the relevant text, crops, and thread history to whichever agent you picked. In CLI modes, the model also receives any passages it looks up in the current paper. The Chrome importer downloads PDFs from the sites you visit. For public KiltHub and Figshare articles, your local Paperbraid server fetches the citation and PDF through Figshare's API. BibTeX export can query Crossref by DOI to fill in missing fields.
+Reading and highlighting stay completely local. Submitting a question sends the relevant text, crops, and thread history to whichever agent you picked. In CLI modes, the model also receives any passages it looks up in the current paper. The Chrome importer downloads PDFs from the sites you visit. For public KiltHub and Figshare articles, your local Paperbraid server fetches the citation and PDF through Figshare's API.
+
+When a citation is incomplete, BibTeX export can send the title or DOI to Crossref, DBLP, and OpenAlex. To keep citation generation local, clear <kbd>Look up missing details online</kbd> before generating. Paperbraid remembers this choice in your browser.
 
 GitHub sync uploads PDFs and private chats, so use a dedicated data repo with the visibility you actually want. Paperbraid always shows a preview for your approval before pushing. [Storage and synchronization](docs/storage-and-sync.md)
 
